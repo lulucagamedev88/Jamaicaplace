@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Builds & caches
+build/
+dist/
+dist-ssr/
+coverage/
+*.local
+.vite/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+serviceAccountKey*.json
+*firebase-adminsdk*.json
+firebase-applet-config.json
+
+# Logs & OS files
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Capacitor & Android Studio Build Artifacts
+android/.gradle/
+android/app/build/
+android/build/
+android/capacitor-cordova-android-plugins/build/
+android/local.properties
+android/.idea/
+*.iml
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.jks
+*.keystore
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Cloud Functions build output
+functions/lib/
+functions/node_modules/

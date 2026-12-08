@@ -1,0 +1,342 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed privilege record for platform administrators and superadministrators.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["admin", "superadmin"] },
+        "mfaRequired": { "type": "boolean" },
+        "assignedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "mfaRequired", "assignedBy", "createdAt"]
+    },
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Non-PII operational user profile record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["customer", "seller", "admin", "superadmin"] },
+        "isSellerActive": { "type": "boolean" },
+        "themePreference": { "type": "string", "enum": ["day", "night", "system"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "isSellerActive", "themePreference", "createdAt", "updatedAt"]
+    },
+    "UserPrivatePII": {
+      "title": "UserPrivatePII",
+      "description": "Strictly isolated PII document for a user account (email, phone, addresses, favorite IDs).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "defaultStreet": { "type": "string", "maxLength": 200 },
+        "defaultCity": { "type": "string", "maxLength": 80 },
+        "defaultProvince": { "type": "string", "maxLength": 80 },
+        "favorites": { "type": "array", "maxLength": 100 },
+        "favoriteAuctions": { "type": "array", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "phone", "updatedAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Private notification record scoped to a single user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "type": { "type": "string", "enum": ["order", "auction", "seller", "system"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message", "type", "read", "createdAt"]
+    },
+    "PlaceOfMarket": {
+      "title": "PlaceOfMarket",
+      "description": "Commercial Place category space curated by administrators.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 60, "pattern": "^[a-z0-9\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "tagline": { "type": "string", "minLength": 4, "maxLength": 160 },
+        "sellTagline": { "type": "string", "minLength": 4, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 600 },
+        "bannerImage": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "accentColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "categoryList": { "type": "array", "maxLength": 20 },
+        "active": { "type": "boolean" },
+        "order": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "name", "tagline", "sellTagline", "description", "bannerImage", "accentColor", "categoryList", "active", "order", "updatedAt"]
+    },
+    "SellerPublic": {
+      "title": "SellerPublic",
+      "description": "Public storefront profile for a Jamaicaplace vendor.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "location": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "isOfficial": { "type": "boolean" },
+        "rating": { "type": "number" },
+        "reviewsCount": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "storeName", "location", "isOfficial", "rating", "reviewsCount", "active", "createdAt", "updatedAt"]
+    },
+    "SellerPrivateKYC": {
+      "title": "SellerPrivateKYC",
+      "description": "Private seller compliance documents and verification status.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taxId": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "identityDocPath": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "payoutAccountRef": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "taxId", "identityDocPath", "verificationStatus", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Marketplace product listing associated with a seller and Place of Market.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "price": { "type": "number" },
+        "originalPrice": { "type": "number" },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "placeSlug": { "type": "string", "minLength": 2, "maxLength": 60, "pattern": "^[a-z0-9\\-]+$" },
+        "condition": { "type": "string", "enum": ["novo", "como-novo", "bom-estado"] },
+        "images": { "type": "array", "maxLength": 8 },
+        "stock": { "type": "number" },
+        "sellerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "isOfficial": { "type": "boolean" },
+        "location": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "deliveryMethod": { "type": "string", "enum": ["jamaicaplace", "seller-managed"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "price", "category", "placeSlug", "condition", "images", "stock", "sellerId", "sellerName", "isOfficial", "location", "deliveryMethod", "active", "createdAt", "updatedAt"]
+    },
+    "ProductReview": {
+      "title": "ProductReview",
+      "description": "Customer review for a marketplace product.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 3, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "userId", "userName", "rating", "comment", "createdAt"]
+    },
+    "Auction": {
+      "title": "Auction",
+      "description": "Quem Da Mais? ascending auction entity managed by administrators and server functions.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "placeSlug": { "type": "string", "minLength": 2, "maxLength": 60, "pattern": "^[a-z0-9\\-]+$" },
+        "images": { "type": "array", "maxLength": 8 },
+        "startingPrice": { "type": "number" },
+        "currentBid": { "type": "number" },
+        "minIncrement": { "type": "number" },
+        "reservePrice": { "type": "number" },
+        "startTime": { "type": "string", "format": "date-time" },
+        "endTime": { "type": "string", "format": "date-time" },
+        "status": {
+          "type": "string",
+          "enum": ["DRAFT", "SCHEDULED", "ACTIVE", "SUSPENDED", "ENDED", "ENDED_NO_WINNER", "PAYMENT_PENDING", "PAYMENT_EXPIRED", "COMPLETED", "CANCELLED"]
+        },
+        "bidsCount": { "type": "number" },
+        "winnerId": { "type": "string", "maxLength": 128 },
+        "winnerName": { "type": "string", "maxLength": 80 },
+        "paymentDeadlineHours": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "category", "placeSlug", "images", "startingPrice", "currentBid", "minIncrement", "startTime", "endTime", "status", "bidsCount", "paymentDeadlineHours", "createdAt", "updatedAt"]
+    },
+    "AuctionBid": {
+      "title": "AuctionBid",
+      "description": "Immutable bid record inside a Quem Da Mais? auction.",
+      "type": "object",
+      "properties": {
+        "auctionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "amount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["auctionId", "userId", "userName", "amount", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order summary without embedded full delivery street address.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerAlias": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "totalAmount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["multicaixa-express", "multicaixa-ref", "unitel-money", "sandbox-card"] },
+        "paymentStatus": { "type": "string", "enum": ["pendente", "confirmado", "sandbox-teste", "falhou"] },
+        "paymentRef": { "type": "string", "maxLength": 100 },
+        "sellerIds": { "type": "array", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "customerAlias", "totalAmount", "paymentMethod", "paymentStatus", "sellerIds", "createdAt", "updatedAt"]
+    },
+    "OrderPrivateDelivery": {
+      "title": "OrderPrivateDelivery",
+      "description": "Strictly isolated PII shipping address and contact details for an order.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "street": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "province": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["userId", "customerName", "email", "phone", "street", "city", "province"]
+    },
+    "SubOrder": {
+      "title": "SubOrder",
+      "description": "Per-seller fulfillment slice inside an order.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "province": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "items": { "type": "array", "maxLength": 30 },
+        "subtotal": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "status": { "type": "string", "enum": ["pendente", "aguardando-pagamento", "pago", "em-preparacao", "enviado", "entregue", "cancelado"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "buyerId", "sellerId", "sellerName", "city", "province", "items", "subtotal", "deliveryFee", "status", "updatedAt"]
+    },
+    "PaymentTransaction": {
+      "title": "PaymentTransaction",
+      "description": "Non-sensitive payment gateway transaction reference verified exclusively by backend webhooks.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "provider": { "type": "string", "enum": ["multicaixa-express", "multicaixa-ref", "unitel-money", "sandbox"] },
+        "externalRef": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["AOA"] },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "failed", "expired"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "verifiedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "userId", "provider", "externalRef", "amount", "currency", "status", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable backend-written audit trail for security and administrative events.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorRole": { "type": "string", "enum": ["customer", "seller", "admin", "superadmin", "system"] },
+        "action": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "targetPath": { "type": "string", "minLength": 2, "maxLength": 250 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorRole", "action", "targetPath", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authoritative admin and superadmin role registry."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "Operational user profile without sensitive PII."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivatePII" },
+      "description": "Strictly private PII (email, phone, address, favorites)."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "User-scoped notifications."
+    },
+    "/places/{placeSlug}": {
+      "schema": { "$ref": "#/entities/PlaceOfMarket" },
+      "description": "Admin-curated commercial spaces (Places of Market)."
+    },
+    "/sellers/{sellerId}": {
+      "schema": { "$ref": "#/entities/SellerPublic" },
+      "description": "Public vendor storefront records."
+    },
+    "/sellers/{sellerId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/SellerPrivateKYC" },
+      "description": "Private vendor verification and tax documents."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Marketplace product catalog."
+    },
+    "/products/{productId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/ProductReview" },
+      "description": "Product customer reviews."
+    },
+    "/auctions/{auctionId}": {
+      "schema": { "$ref": "#/entities/Auction" },
+      "description": "Quem Da Mais? auction listings."
+    },
+    "/auctions/{auctionId}/bids/{bidId}": {
+      "schema": { "$ref": "#/entities/AuctionBid" },
+      "description": "Immutable ascending bids per auction."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Order header scoped to buyer and admins."
+    },
+    "/orders/{orderId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/OrderPrivateDelivery" },
+      "description": "Private buyer delivery PII isolated from general queries."
+    },
+    "/orders/{orderId}/subOrders/{sellerId}": {
+      "schema": { "$ref": "#/entities/SubOrder" },
+      "description": "Per-seller fulfillment slice."
+    },
+    "/paymentTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/PaymentTransaction" },
+      "description": "Server-verified payment transaction references (no card/CVV)."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Server-only append-only security and admin audit log."
+    }
+  }
+}

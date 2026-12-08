@@ -1,0 +1,6 @@
+{
+  "name": "Jamaicaplace",
+  "description": "Angola's premier multi-vendor marketplace, auctions, and Places of Market discovery experience.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

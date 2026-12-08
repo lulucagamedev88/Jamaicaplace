@@ -1,0 +1,123 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-pixel: 'Silkscreen', monospace;
+    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+
+    /* Day Mode Tokens — White & Orange */
+    --bg-primary: #FFFFFF;
+    --surface-primary: #FFFFFF;
+    --surface-secondary: #F5F5F5;
+    --surface-elevated: #FAFAFA;
+    --text-primary: #111111;
+    --text-secondary: #4A4A4A;
+    --text-muted: #6E6E6E;
+    --border-default: #E5E5E5;
+    --accent-primary: #FF7900;
+    --accent-hover: #E06800;
+    --text-on-accent: #111111;
+  }
+
+  html.dark {
+    /* Night Mode Tokens — Black & Orange */
+    --bg-primary: #000000;
+    --surface-primary: #111111;
+    --surface-secondary: #181818;
+    --surface-elevated: #1E1E1E;
+    --text-primary: #FFFFFF;
+    --text-secondary: #D0D0D0;
+    --text-muted: #A0A0A0;
+    --border-default: #333333;
+    --accent-primary: #FF7900;
+    --accent-hover: #FF8C24;
+    --text-on-accent: #111111;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    overflow-x: hidden;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+}
+
+/* Semantic Theme Classes */
+.bg-app {
+  background-color: var(--bg-primary);
+}
+.bg-surface {
+  background-color: var(--surface-primary);
+}
+.bg-surface-secondary {
+  background-color: var(--surface-secondary);
+}
+.bg-surface-elevated {
+  background-color: var(--surface-elevated);
+}
+.text-primary {
+  color: var(--text-primary);
+}
+.text-secondary {
+  color: var(--text-secondary);
+}
+.text-muted {
+  color: var(--text-muted);
+}
+.border-theme {
+  border-color: var(--border-default);
+}
+
+/* Primary Orange Action Button */
+.btn-accent {
+  background-color: var(--accent-primary);
+  color: var(--text-on-accent);
+  font-weight: 700;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+.btn-accent:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+.btn-accent:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.btn-accent:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Pixel Art Font — strictly for brand wordmark & main header navigation tabs */
+.font-pixel,
+.brand-pixel-text,
+header nav button {
+  font-family: var(--font-pixel);
+  letter-spacing: -0.02em;
+}
+
+/* Font sans explicitly for all UI content */
+.font-sans {
+  font-family: var(--font-sans);
+}
+
+/* Tabular numerals for prices, timers, counts */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Reduced Motion Respect */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

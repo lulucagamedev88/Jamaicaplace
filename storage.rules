@@ -1,0 +1,76 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Global default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() &&
+        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidImageUpload() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    function isValidPrivateDocUpload() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 10 * 1024 * 1024 &&
+        request.resource.contentType.matches('(application/pdf|image/(jpeg|png))');
+    }
+
+    // Public catalog assets (Places & Auctions) — Admin write only
+    match /public/places/{placeSlug}/{fileName} {
+      allow read: if true;
+      allow write: if isAdmin() && isValidImageUpload();
+    }
+
+    match /public/auctions/{auctionId}/{fileName} {
+      allow read: if true;
+      allow write: if isAdmin() && isValidImageUpload();
+    }
+
+    // Seller product photographs — Scoped to seller owner
+    match /public/products/{sellerId}/{productId}/{fileName} {
+      allow read: if true;
+      allow write: if isVerifiedUser() &&
+        isValidImageUpload() && (
+          isAdmin() ||
+          firestore.get(/databases/(default)/documents/sellers/$(sellerId)).data.ownerId == request.auth.uid
+        );
+    }
+
+    // Private Seller KYC / Tax / Identity documents — Strictly owner & Admin only
+    match /private/sellers/{sellerId}/kyc/{fileName} {
+      allow read: if isVerifiedUser() && (
+        isAdmin() ||
+        firestore.get(/databases/(default)/documents/sellers/$(sellerId)).data.ownerId == request.auth.uid
+      );
+      allow write: if isVerifiedUser() &&
+        isValidPrivateDocUpload() &&
+        firestore.get(/databases/(default)/documents/sellers/$(sellerId)).data.ownerId == request.auth.uid;
+    }
+
+    // Private User documents/avatars — Strictly owner & Admin only
+    match /private/users/{userId}/{fileName} {
+      allow read: if isVerifiedUser() && (request.auth.uid == userId || isAdmin());
+      allow write: if isVerifiedUser() && request.auth.uid == userId && isValidImageUpload();
+    }
+  }
+}
