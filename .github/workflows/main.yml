@@ -1,1 +1,11 @@
+name: Deprecated duplicate workflow
 
+on:
+  workflow_dispatch:
+
+jobs:
+  notice:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Use Android CI instead
+        run: echo "The Android build runs in .github/workflows/android.yml."
