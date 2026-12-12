@@ -1,10 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   User,
   Package,
-  Shield,
-  Store,
   LogOut,
   LogIn,
   ArrowRight,
@@ -14,10 +12,11 @@ export const AccountView: React.FC = () => {
   const {
     currentUser,
     updateUserProfile,
-    loginAsDemoUser,
+    signUp,
+    signIn,
     logoutUser,
+    authLoading,
     userRole,
-    setUserRole,
     orders,
     setCurrentView,
   } = useApp();
@@ -26,8 +25,18 @@ export const AccountView: React.FC = () => {
   const [phone, setPhone] = useState(currentUser.phone);
   const [email, setEmail] = useState(currentUser.email);
 
-  const [loginName, setLoginName] = useState('Manuel Domingos');
-  const [loginEmail, setLoginEmail] = useState('manuel.domingos@gmail.com');
+  const [authMode, setAuthMode] = useState<'signup' | 'signin'>('signup');
+  const [loginName, setLoginName] = useState('');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authMessage, setAuthMessage] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+
+  useEffect(() => {
+    setName(currentUser.name);
+    setPhone(currentUser.phone);
+    setEmail(currentUser.email);
+  }, [currentUser.name, currentUser.phone, currentUser.email]);
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,12 +47,24 @@ export const AccountView: React.FC = () => {
     });
   };
 
-  const handleDemoLogin = (e: React.FormEvent) => {
+  const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!loginName.trim() || !loginEmail.trim()) return;
-    loginAsDemoUser(loginName.trim(), loginEmail.trim());
-    setName(loginName.trim());
-    setEmail(loginEmail.trim());
+    setAuthBusy(true);
+    setAuthMessage('');
+    try {
+      const result = authMode === 'signup'
+        ? await signUp(loginName, loginEmail, password)
+        : await signIn(loginEmail, password);
+      setAuthMessage(result.message);
+      if (result.success && authMode === 'signin') {
+        setName(loginEmail.trim());
+        setEmail(loginEmail.trim());
+      }
+    } catch {
+      setAuthMessage('Não foi possível concluir a operação. Tenta novamente.');
+    } finally {
+      setAuthBusy(false);
+    }
   };
 
 
@@ -94,35 +115,17 @@ export const AccountView: React.FC = () => {
         </section>
 
         {!currentUser.isAuthenticated && (
-          <form
-            onSubmit={handleDemoLogin}
-            className="p-6 rounded-2xl bg-surface border border-[#FF7900]/50 space-y-4 max-w-xl"
-          >
+          <form onSubmit={handleAuthSubmit} className="p-6 rounded-2xl bg-surface border border-[#FF7900]/50 space-y-4 max-w-xl">
             <h2 className="font-sans text-lg font-bold text-primary flex items-center gap-2">
               <LogIn className="w-5 h-5 text-[#FF7900]" />
-              Iniciar Sessão (Ambiente de Demonstração)
+              {authMode === 'signup' ? 'Criar conta Jamaicaplace' : 'Iniciar sessão'}
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input
-                type="text"
-                required
-                value={loginName}
-                onChange={(e) => setLoginName(e.target.value)}
-                placeholder="Nome"
-                className="h-11 px-3.5 rounded-xl bg-surface-secondary border border-theme text-sm text-primary"
-              />
-              <input
-                type="email"
-                required
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="Email"
-                className="h-11 px-3.5 rounded-xl bg-surface-secondary border border-theme text-sm text-primary"
-              />
-            </div>
-            <button type="submit" className="btn-accent px-6 py-2.5 rounded-xl text-sm">
-              Entrar na Conta
-            </button>
+            {authMode === 'signup' && <input type="text" required minLength={2} maxLength={120} autoComplete="name" value={loginName} onChange={(e) => setLoginName(e.target.value)} placeholder="Nome completo" className="w-full h-11 px-3.5 rounded-xl bg-surface-secondary border border-theme text-sm text-primary" />}
+            <input type="email" required autoComplete="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} placeholder="Email" className="w-full h-11 px-3.5 rounded-xl bg-surface-secondary border border-theme text-sm text-primary" />
+            <input type="password" required minLength={6} autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Palavra-passe (mínimo 6 caracteres)" className="w-full h-11 px-3.5 rounded-xl bg-surface-secondary border border-theme text-sm text-primary" />
+            {authMessage && <p role="status" aria-live="polite" className="text-sm text-secondary">{authMessage}</p>}
+            <button type="submit" disabled={authBusy || authLoading} className="btn-accent px-6 py-2.5 rounded-xl text-sm disabled:opacity-50">{authBusy ? 'A processar...' : authMode === 'signup' ? 'Criar conta' : 'Entrar'}</button>
+            <button type="button" onClick={() => { setAuthMode(authMode === 'signup' ? 'signin' : 'signup'); setAuthMessage(''); }} className="block text-sm text-[#FF7900] font-semibold">{authMode === 'signup' ? 'Já tens conta? Inicia sessão' : 'Ainda não tens conta? Regista-te'}</button>
           </form>
         )}
 
@@ -130,56 +133,13 @@ export const AccountView: React.FC = () => {
           {/* Left Column: Role Switcher + Profile */}
           <div className="lg:col-span-6 space-y-6">
 
-            {/* Role Switcher for Testing Customer / Seller / Admin Workflows */}
-            <section className="p-5 sm:p-6 rounded-2xl bg-surface border border-theme space-y-4">
-              <div>
-                <h2 className="font-sans text-lg font-bold text-primary">
-                  Modo de Acesso (Demonstração)
-                </h2>
-                <p className="font-sans text-xs text-secondary mt-0.5">
-                  Alterna entre Cliente, Vendedor e Administrador para testar todas as funcionalidades.
+            {currentUser.isAuthenticated && (
+              <section className="p-5 rounded-2xl bg-surface border border-theme">
+                <p className="font-sans text-sm text-secondary">
+                  Tipo de conta: <strong className="text-primary">{userRole === 'admin' ? 'Administrador' : userRole === 'seller' ? 'Vendedor' : 'Cliente'}</strong>
                 </p>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { id: 'customer', label: 'Cliente', icon: User },
-                  { id: 'seller', label: 'Vendedor', icon: Store },
-                  { id: 'admin', label: 'Admin', icon: Shield },
-                ].map((r) => {
-                  const Icon = r.icon;
-                  const active = userRole === r.id;
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => setUserRole(r.id as 'customer' | 'seller' | 'admin')}
-                      className={`p-3 rounded-xl border font-sans text-xs font-bold flex flex-col items-center gap-1.5 transition-colors ${
-                        active
-                          ? 'bg-[#FF7900] text-[#111111] border-[#FF7900]'
-                          : 'bg-surface-secondary text-primary border-theme hover:border-[#FF7900]'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                      <span>{r.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {userRole === 'admin' && (
-                <button
-                  type="button"
-                  onClick={() => setCurrentView('admin')}
-                  className="btn-accent w-full min-h-[42px] rounded-xl font-sans text-xs flex items-center justify-center gap-2"
-                >
-                  <Shield className="w-4 h-4" />
-                  Abrir Painel Administrativo
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              )}
-            </section>
-
+              </section>
+            )}
             {/* Profile Info Form */}
             {currentUser.isAuthenticated && (
               <form
