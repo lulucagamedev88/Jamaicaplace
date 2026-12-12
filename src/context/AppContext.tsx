@@ -14,6 +14,7 @@ import {
   AuctionStatus,
   PlaceOfMarketInfo,
 } from '../types';
+import { supabase } from '../lib/supabase';
 import {
   INITIAL_PRODUCTS,
   INITIAL_SELLERS,
@@ -85,8 +86,10 @@ interface AppContextType {
   markNotificationAsRead: (id: string) => void;
   markAllNotificationsAsRead: () => void;
   updateUserProfile: (updates: Partial<UserProfile>) => void;
-  loginAsDemoUser: (name: string, email: string) => void;
-  logoutUser: () => void;
+  signUp: (name: string, email: string, password: string) => Promise<{ success: boolean; message: string }>;
+  signIn: (email: string, password: string) => Promise<{ success: boolean; message: string }>;
+  logoutUser: () => Promise<void>;
+  authLoading: boolean;
 
   userRole: 'customer' | 'seller' | 'admin';
   setUserRole: (role: 'customer' | 'seller' | 'admin') => void;
@@ -833,8 +836,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         markNotificationAsRead,
         markAllNotificationsAsRead,
         updateUserProfile,
-        loginAsDemoUser,
+        signUp,
+        signIn,
         logoutUser,
+        authLoading,
         userRole,
         setUserRole,
         searchQuery,
