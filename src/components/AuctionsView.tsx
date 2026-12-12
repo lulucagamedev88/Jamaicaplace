@@ -199,6 +199,8 @@ const AuctionDetailModal: React.FC<AuctionDetailModalProps> = ({ auction, onClos
     updateAuctionStatus,
     markAuctionPaid,
     showToast,
+    lastResumedFeedback,
+    clearResumedFeedback,
   } = useApp();
 
   const countdown = useCountdown(
@@ -218,7 +220,21 @@ const AuctionDetailModal: React.FC<AuctionDetailModalProps> = ({ auction, onClos
     setBidAmount(String(minRequired));
   }, [minRequired]);
 
+  useEffect(() => {
+    if (
+      lastResumedFeedback?.actionType === 'place-bid' &&
+      lastResumedFeedback.targetId === auction.id
+    ) {
+      setFeedback({
+        type: lastResumedFeedback.success ? 'ok' : 'err',
+        text: lastResumedFeedback.message,
+      });
+      clearResumedFeedback();
+    }
+  }, [auction.id, clearResumedFeedback, lastResumedFeedback]);
+
   const isWinner =
+    currentUser.isAuthenticated &&
     (auction.status === 'ENDED' || auction.status === 'PAYMENT_PENDING') &&
     auction.winnerId === currentUser.id;
 
@@ -527,9 +543,11 @@ export const AuctionsView: React.FC = () => {
     setSelectedAuctionId,
     favoriteAuctions,
     toggleFavoriteAuction,
+    currentUser,
     userRole,
     createAuction,
     setCurrentView,
+    openAuthModal,
   } = useApp();
 
   const [categoryFilter, setCategoryFilter] = useState('Todas');
@@ -664,13 +682,21 @@ export const AuctionsView: React.FC = () => {
               <Plus className="w-4 h-4" />
               Nova Licitação
             </button>
-          ) : (
+          ) : currentUser.isAuthenticated ? (
             <button
               type="button"
               onClick={() => setCurrentView('account')}
               className="px-4 py-2.5 rounded-xl bg-surface-secondary border border-theme font-sans text-xs font-semibold text-secondary hover:border-[#FF7900] shrink-0"
             >
               Mudar para perfil Admin em Conta para gerir licitações
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openAuthModal('register')}
+              className="px-4 py-2.5 rounded-xl bg-surface-secondary border border-theme font-sans text-xs font-semibold text-[#FF7900] hover:border-[#FF7900] shrink-0"
+            >
+              Crie conta ou entre para licitar em tempo real
             </button>
           )}
         </div>

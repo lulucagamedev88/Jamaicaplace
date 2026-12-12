@@ -12,6 +12,9 @@ export const HomeView: React.FC = () => {
     places,
     products,
     auctions,
+    currentUser,
+    requireAuth,
+    openAuthModal,
   } = useApp();
 
   const activePlacesCount = places.filter((p) => p.active).length;
@@ -44,6 +47,16 @@ export const HomeView: React.FC = () => {
       image: '/src/assets/images/jam_fashion_place_1796720486358.jpg',
       icon: Store,
       action: () => {
+        if (
+          !requireAuth({
+            type: 'navigate',
+            targetView: 'sell',
+            sellTargetPlace: null,
+            label: 'Ativar loja e publicar produtos em Vender',
+          })
+        ) {
+          return;
+        }
         setSellTargetPlace(null);
         setCurrentView('sell');
       },
@@ -176,10 +189,16 @@ export const HomeView: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setCurrentView('account')}
+            onClick={() => {
+              if (currentUser.isAuthenticated) {
+                setCurrentView('account');
+              } else {
+                openAuthModal('register');
+              }
+            }}
             className="px-4 py-2.5 rounded-xl bg-surface-secondary border border-theme hover:border-[#FF7900] font-sans text-xs sm:text-sm font-semibold text-primary transition-colors"
           >
-            Minha Conta & Encomendas
+            {currentUser.isAuthenticated ? 'Minha Conta & Encomendas' : 'Criar Conta ou Entrar'}
           </button>
         </section>
       </div>

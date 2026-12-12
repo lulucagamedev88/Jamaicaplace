@@ -1,10 +1,11 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   Product,
   Seller,
   Auction,
   CartItem,
   Order,
+  OrderItem,
   OrderStatus,
   UserProfile,
   UserReview,
@@ -13,8 +14,13 @@ import {
   ThemePreference,
   AuctionStatus,
   PlaceOfMarketInfo,
+  AuthMode,
+  RegisteredAccount,
+  PendingAuthAction,
+  ResumedAuthFeedback,
+  ChatConversation,
+  ChatMessage,
 } from '../types';
-import { supabase } from '../lib/supabase';
 import {
   INITIAL_PRODUCTS,
   INITIAL_SELLERS,
@@ -22,10 +28,16 @@ import {
   INITIAL_REVIEWS,
   PLACES_OF_MARKET,
 } from '../data/seedData';
+import {
+  bindChatAudioUnlockOnce,
+  playChatNotificationSound,
+  unlockChatAudio,
+} from '../utils/chatSound';
 
 interface AppContextType {
   currentView: string;
   setCurrentView: (view: string) => void;
+  goToHome: () => void;
   selectedPlace: PlaceSlug | null;
   setSelectedPlace: (slug: PlaceSlug | null) => void;
   sellTargetPlace: PlaceSlug | null;
@@ -86,10 +98,21 @@ interface AppContextType {
   markNotificationAsRead: (id: string) => void;
   markAllNotificationsAsRead: () => void;
   updateUserProfile: (updates: Partial<UserProfile>) => void;
-  signUp: (name: string, email: string, password: string) => Promise<{ success: boolean; message: string }>;
-  signIn: (email: string, password: string) => Promise<{ success: boolean; message: string }>;
-  logoutUser: () => Promise<void>;
-  authLoading: boolean;
+  authModalOpen: boolean;
+  authModalMode: AuthMode;
+  setAuthModalMode: (mode: AuthMode) => void;
+  pendingAction: PendingAuthAction | null;
+  pendingContactProductId: string | null;
+  setPendingContactProductId: (productId: string | null) => void;
+  lastResumedFeedback: ResumedAuthFeedback | null;
+  clearResumedFeedback: () => void;
+  requireAuth: (action: PendingAuthAction) => boolean;
+  openAuthModal: (mode?: AuthMode, action?: PendingAuthAction | null) => void;
+  closeAuthModal: () => void;
+  registerAccount: (input: { name: string; email: string; phone: string }) => { success: boolean; message: string };
+  loginWithEmail: (email: string) => { success: boolean; message: string };
+  loginAsDemoUser: (name?: string, email?: string) => void;
+  logoutUser: () => void;
 
   userRole: 'customer' | 'seller' | 'admin';
   setUserRole: (role: 'customer' | 'seller' | 'admin') => void;
@@ -98,9 +121,151 @@ interface AppContextType {
 
   themePreference: ThemePreference;
   setThemePreference: (pref: ThemePreference) => void;
+
+  // Text Chat (Comprador <-> Vendedor)
+  conversations: ChatConversation[];
+  totalUnreadMessages: number;
+  activeChatId: string | null;
+  chatPopupOpen: boolean;
+  chatPopupMinimized: boolean;
+  chatPopupHighlight: boolean;
+  chatSoundEnabled: boolean;
+  toggleChatSound: () => void;
+  openChatWidget: () => void;
+  openProductChat: (product: Product) => void;
+  openConversationInPopup: (conversationId: string) => void;
+  selectMessagesConversation: (conversationId: string | null) => void;
+  closeChatPopup: () => void;
+  toggleMinimizeChatPopup: () => void;
+  markConversationAsRead: (conversationId: string) => void;
+  sendChatMessage: (conversationId: string, text: string) => { success: boolean; message?: string };
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
+
+function safeReadStorage<T>(key: string, fallback: T): T {
+  try {
+    const saved = localStorage.getItem(key);
+    if (!saved) return fallback;
+    return JSON.parse(saved) as T;
+  } catch {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Ignore storage access errors
+    }
+    return fallback;
+  }
+}
+
+function safeWriteStorage(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
+
+const GUEST_PROFILE: UserProfile = {
+  id: 'guest',
+  name: 'Visitante',
+  email: '',
+  phone: '',
+  role: 'customer',
+  isAuthenticated: false,
+  isSellerActive: false,
+  avatar: '',
+  themePreference: 'system',
+  addresses: [],
+  favorites: [],
+  favoriteAuctions: [],
+};
+
+const DEMO_ACCOUNTS_SEED: RegisteredAccount[] = [
+  {
+    id: 'user-1',
+    name: 'Manuel Domingos',
+    email: 'manuel.domingos@gmail.com',
+    phone: '+244 923 456 789',
+    role: 'customer',
+    isSellerActive: true,
+    storeName: 'KambaTech Store',
+    storeLocation: 'Luanda, Viana',
+  },
+];
+
+const SEED_CONVERSATIONS: ChatConversation[] = [
+  {
+    id: 'conv-seed-1',
+    productId: 'prod-1',
+    productTitle: 'Smartphone Pro Max 5G (256GB)',
+    productPrice: 680000,
+    productImage: '/src/assets/images/jam_tech_place_1796720484217.jpg',
+    buyerId: 'user-1',
+    buyerName: 'Manuel Domingos',
+    sellerId: 'seller-official',
+    sellerName: 'Jamaicaplace Oficial',
+    lastMessageText: 'Sim, temos em stock imediato com entrega em Luanda hoje.',
+    lastMessageAt: '2026-12-09T14:25:00.000Z',
+    unreadForBuyer: 0,
+    unreadForSeller: 0,
+    messages: [
+      {
+        id: 'msg-seed-1',
+        conversationId: 'conv-seed-1',
+        senderId: 'user-1',
+        senderName: 'Manuel Domingos',
+        text: 'Boa tarde! Este modelo vem selado na caixa e com garantia?',
+        createdAt: '2026-12-09T14:20:00.000Z',
+      },
+      {
+        id: 'msg-seed-2',
+        conversationId: 'conv-seed-1',
+        senderId: 'seller-official',
+        senderName: 'Jamaicaplace Oficial',
+        text: 'Sim, temos em stock imediato com entrega em Luanda hoje.',
+        createdAt: '2026-12-09T14:25:00.000Z',
+      },
+    ],
+  },
+  {
+    id: 'conv-seed-2',
+    productId: 'prod-2',
+    productTitle: 'Portátil Ultra Slim 15.6" Core i7 16GB RAM 512GB SSD',
+    productPrice: 920000,
+    productImage: '/src/assets/images/jam_tech_place_1796720484217.jpg',
+    buyerId: 'buyer-carlos',
+    buyerName: 'Carlos Mendonça',
+    sellerId: 'seller-1',
+    sellerName: 'KambaTech Store',
+    lastMessageText: 'Olá! O portátil ainda está disponível para levantamento em Viana?',
+    lastMessageAt: '2026-12-10T09:10:00.000Z',
+    unreadForBuyer: 0,
+    unreadForSeller: 1,
+    messages: [
+      {
+        id: 'msg-seed-3',
+        conversationId: 'conv-seed-2',
+        senderId: 'buyer-carlos',
+        senderName: 'Carlos Mendonça',
+        text: 'Olá! O portátil ainda está disponível para levantamento em Viana?',
+        createdAt: '2026-12-10T09:10:00.000Z',
+      },
+    ],
+  },
+];
+
+function isUserSellerOf(sellerId: string, sellerName: string, user: UserProfile): boolean {
+  if (!user.isAuthenticated) return false;
+  const mySellerId = user.role === 'admin' ? 'seller-official' : user.id;
+  return sellerId === mySellerId || Boolean(user.storeName && sellerName === user.storeName);
+}
+
+const DEMO_AUTO_REPLIES = [
+  'Obrigado pela sua mensagem! Sim, o artigo está disponível e podemos combinar a entrega.',
+  'Olá! Confirmado, respondemos rapidamente por aqui para acertar os detalhes.',
+  'Boa escolha! Se desejar, podemos avançar com a reserva ou entrega ainda hoje.',
+];
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentView, setCurrentViewState] = useState<string>('home');
@@ -111,59 +276,106 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [cartDrawerOpen, setCartDrawerOpen] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [authModalMode, setAuthModalMode] = useState<AuthMode>('register');
+  const [pendingAction, setPendingAction] = useState<PendingAuthAction | null>(null);
+  const [pendingContactProductId, setPendingContactProductId] = useState<string | null>(null);
+  const [lastResumedFeedback, setLastResumedFeedback] = useState<ResumedAuthFeedback | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const demoReplyTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const popupHighlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
     }, 3000);
   }, []);
 
-  const setCurrentView = useCallback((view: string) => {
-    setCurrentViewState(view);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  useEffect(() => {
+    const unbindAudio = bindChatAudioUnlockOnce();
+    return () => {
+      unbindAudio();
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+      if (popupHighlightTimerRef.current) {
+        clearTimeout(popupHighlightTimerRef.current);
+      }
+      demoReplyTimersRef.current.forEach((timerId) => clearTimeout(timerId));
+      demoReplyTimersRef.current = [];
+    };
   }, []);
 
-  const [places, setPlaces] = useState<PlaceOfMarketInfo[]>(() => {
-    const saved = localStorage.getItem('jam_places_v2');
-    return saved ? JSON.parse(saved) : PLACES_OF_MARKET;
-  });
+  const scrollToPageTop = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+    } catch {
+      window.scrollTo(0, 0);
+    }
+    if (
+      document.scrollingElement &&
+      typeof document.scrollingElement.scrollTo === 'function'
+    ) {
+      try {
+        document.scrollingElement.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+      } catch {
+        document.scrollingElement.scrollTop = 0;
+      }
+    }
+  }, []);
 
-  const [products, setProducts] = useState<Product[]>(() => {
-    const saved = localStorage.getItem('jam_products_v2');
-    return saved ? JSON.parse(saved) : INITIAL_PRODUCTS;
-  });
+  const setCurrentView = useCallback(
+    (view: string) => {
+      setCurrentViewState(view);
+      scrollToPageTop();
+    },
+    [scrollToPageTop]
+  );
 
-  const [sellers, setSellers] = useState<Seller[]>(() => {
-    const saved = localStorage.getItem('jam_sellers_v2');
-    return saved ? JSON.parse(saved) : INITIAL_SELLERS;
-  });
+  const goToHome = useCallback(() => {
+    setCartDrawerOpen(false);
+    setSelectedPlace(null);
+    setSellTargetPlace(null);
+    setCurrentViewState('home');
+    scrollToPageTop();
+  }, [scrollToPageTop]);
 
-  const [auctions, setAuctions] = useState<Auction[]>(() => {
-    const saved = localStorage.getItem('jam_auctions_v2');
-    return saved ? JSON.parse(saved) : INITIAL_AUCTIONS;
-  });
+  const [places, setPlaces] = useState<PlaceOfMarketInfo[]>(() =>
+    safeReadStorage<PlaceOfMarketInfo[]>('jam_places_v2', PLACES_OF_MARKET)
+  );
 
-  const [cart, setCart] = useState<CartItem[]>(() => {
-    const saved = localStorage.getItem('jam_cart_v2');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [products, setProducts] = useState<Product[]>(() =>
+    safeReadStorage<Product[]>('jam_products_v2', INITIAL_PRODUCTS)
+  );
 
-  const [favorites, setFavorites] = useState<string[]>(() => {
-    const saved = localStorage.getItem('jam_favorites_v2');
-    return saved ? JSON.parse(saved) : ['prod-1', 'prod-3'];
-  });
+  const [sellers, setSellers] = useState<Seller[]>(() =>
+    safeReadStorage<Seller[]>('jam_sellers_v2', INITIAL_SELLERS)
+  );
 
-  const [favoriteAuctions, setFavoriteAuctions] = useState<string[]>(() => {
-    const saved = localStorage.getItem('jam_favorite_auctions_v2');
-    return saved ? JSON.parse(saved) : ['auc-1'];
-  });
+  const [auctions, setAuctions] = useState<Auction[]>(() =>
+    safeReadStorage<Auction[]>('jam_auctions_v2', INITIAL_AUCTIONS)
+  );
 
-  const [orders, setOrders] = useState<Order[]>(() => {
-    const saved = localStorage.getItem('jam_orders_v2');
-    return saved
-      ? JSON.parse(saved)
-      : [
+  const [cart, setCart] = useState<CartItem[]>(() =>
+    safeReadStorage<CartItem[]>('jam_cart_v2', [])
+  );
+
+  const [favoritesState, setFavoritesState] = useState<string[]>(() =>
+    safeReadStorage<string[]>('jam_favorites_v2', [])
+  );
+
+  const [favoriteAuctionsState, setFavoriteAuctionsState] = useState<string[]>(() =>
+    safeReadStorage<string[]>('jam_favorite_auctions_v2', [])
+  );
+
+  const [orders, setOrders] = useState<Order[]>(() =>
+    safeReadStorage<Order[]>('jam_orders_v2', [
           {
             id: 'JAM-2026-9841',
             userId: 'user-1',
@@ -200,82 +412,75 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             paymentStatus: 'sandbox-teste',
             createdAt: '2026-12-05T10:30:00Z',
           },
-        ];
-  });
+        ])
+  );
 
-  const [reviews, setReviews] = useState<UserReview[]>(() => {
-    const saved = localStorage.getItem('jam_reviews_v2');
-    return saved ? JSON.parse(saved) : INITIAL_REVIEWS;
-  });
+  const [reviews, setReviews] = useState<UserReview[]>(() =>
+    safeReadStorage<UserReview[]>('jam_reviews_v2', INITIAL_REVIEWS)
+  );
 
-  const [notifications, setNotifications] = useState<NotificationItem[]>(() => {
-    const saved = localStorage.getItem('jam_notifications_v2');
-    return saved
-      ? JSON.parse(saved)
-      : [
-          {
-            id: 'notif-1',
-            title: 'Licitação Vencida em "Quem Dá Mais?"',
-            message: 'Parabéns! Venceu a licitação "Obra de Arte Contemporânea Angolana". Avance para o pagamento dentro do prazo.',
-            timestamp: '06/12/2026 09:00',
-            read: false,
-            type: 'auction',
-          },
-        ];
-  });
+  const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
+    safeReadStorage<NotificationItem[]>('jam_notifications_v2', [
+      {
+        id: 'notif-1',
+        title: 'Licitação Vencida em "Quem Dá Mais?"',
+        message: 'Parabéns! Venceu a licitação "Obra de Arte Contemporânea Angolana". Avance para o pagamento dentro do prazo.',
+        timestamp: '06/12/2026 09:00',
+        read: false,
+        type: 'auction',
+      },
+    ])
+  );
 
-  const guestUser: UserProfile = {
-    id: '',
-    name: 'Visitante',
-    email: '',
-    phone: '',
-    role: 'customer',
-    isAuthenticated: false,
-    isSellerActive: false,
-    avatar: '',
-    themePreference: 'system',
-    addresses: [],
-    favorites: [],
-    favoriteAuctions: [],
-  };
-  const [currentUser, setCurrentUser] = useState<UserProfile>(guestUser);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [userRole, setUserRoleState] = useState<'customer' | 'seller' | 'admin'>('customer');
+  const [accounts, setAccounts] = useState<RegisteredAccount[]>(() =>
+    safeReadStorage<RegisteredAccount[]>('jam_accounts_v1', DEMO_ACCOUNTS_SEED)
+  );
 
-  const applySupabaseUser = useCallback(async (authUser: { id: string; email?: string; user_metadata?: Record<string, any> } | null) => {
-    if (!authUser) {
-      setCurrentUser(guestUser);
-      setUserRoleState('customer');
-      setAuthLoading(false);
-      return;
-    }
-    let profile: any = null;
-    if (supabase) {
-      const { data } = await supabase
-        .from('profiles')
-        .select('display_name, phone, avatar_url, role')
-        .eq('id', authUser.id)
-        .maybeSingle();
-      profile = data;
-    }
-    const role = (profile?.role || 'customer') as 'customer' | 'seller' | 'admin';
-    setCurrentUser((prev) => ({
-      ...guestUser,
-      id: authUser.id,
-      name: profile?.display_name || authUser.user_metadata?.full_name || authUser.email?.split('@')[0] || 'Utilizador',
-      email: authUser.email || '',
-      phone: profile?.phone || '',
-      avatar: profile?.avatar_url || '',
-      role,
-      isAuthenticated: true,
-      isSellerActive: role === 'seller' || role === 'admin',
-      themePreference: prev.themePreference || 'system',
-    }));
-    setUserRoleState(role);
-    setAuthLoading(false);
-  }, []);
+  const [currentUser, setCurrentUser] = useState<UserProfile>(() =>
+    safeReadStorage<UserProfile>('jam_auth_session_v3', GUEST_PROFILE)
+  );
+
+  const [conversationsState, setConversationsState] = useState<ChatConversation[]>(() =>
+    safeReadStorage<ChatConversation[]>('jam_chat_conversations_v1', SEED_CONVERSATIONS)
+  );
+  const [chatSoundEnabled, setChatSoundEnabled] = useState<boolean>(() =>
+    safeReadStorage<boolean>('jam_chat_sound_v1', true)
+  );
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
+  const [chatPopupOpen, setChatPopupOpen] = useState<boolean>(false);
+  const [chatPopupMinimized, setChatPopupMinimized] = useState<boolean>(false);
+  const [chatPopupHighlight, setChatPopupHighlight] = useState<boolean>(false);
+
+  const currentViewRef = useRef(currentView);
+  const activeChatIdRef = useRef(activeChatId);
+  const chatPopupOpenRef = useRef(chatPopupOpen);
+  const chatPopupMinimizedRef = useRef(chatPopupMinimized);
+  const chatSoundEnabledRef = useRef(chatSoundEnabled);
+  const currentUserRef = useRef(currentUser);
+
+  currentViewRef.current = currentView;
+  activeChatIdRef.current = activeChatId;
+  chatPopupOpenRef.current = chatPopupOpen;
+  chatPopupMinimizedRef.current = chatPopupMinimized;
+  chatSoundEnabledRef.current = chatSoundEnabled;
+  currentUserRef.current = currentUser;
+
+  const favorites = currentUser.isAuthenticated ? favoritesState : [];
+  const favoriteAuctions = currentUser.isAuthenticated ? favoriteAuctionsState : [];
+
+  const [userRole, setUserRoleState] = useState<'customer' | 'seller' | 'admin'>(
+    currentUser.isAuthenticated ? currentUser.role || 'customer' : 'customer'
+  );
   const [themePreference, setThemePreferenceState] = useState<ThemePreference>(() => {
-    const savedGuestTheme = localStorage.getItem('jam_theme_pref') as ThemePreference | null;
+    let savedGuestTheme: ThemePreference | null = null;
+    try {
+      const raw = localStorage.getItem('jam_theme_pref');
+      if (raw === 'day' || raw === 'night' || raw === 'system') {
+        savedGuestTheme = raw;
+      }
+    } catch {
+      savedGuestTheme = null;
+    }
     return currentUser.isAuthenticated ? currentUser.themePreference : savedGuestTheme || 'system';
   });
 
@@ -283,29 +488,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setUserRoleState(role);
     setCurrentUser((prev) => ({ ...prev, role }));
   };
-
-  useEffect(() => {
-    if (!supabase) {
-      setAuthLoading(false);
-      return;
-    }
-    let mounted = true;
-    supabase.auth.getSession().then(({ data, error }) => {
-      if (!mounted) return;
-      if (error) {
-        setAuthLoading(false);
-        return;
-      }
-      void applySupabaseUser(data.session?.user ?? null);
-    });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (mounted) void applySupabaseUser(session?.user ?? null);
-    });
-    return () => {
-      mounted = false;
-      listener.subscription.unsubscribe();
-    };
-  }, [applySupabaseUser]);
 
   // Theme Sync (with OS media listener when 'system')
   useEffect(() => {
@@ -333,24 +515,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const setThemePreference = (pref: ThemePreference) => {
     setThemePreferenceState(pref);
-    localStorage.setItem('jam_theme_pref', pref);
+    try {
+      localStorage.setItem('jam_theme_pref', pref);
+    } catch {
+      // Ignore storage access errors
+    }
     if (currentUser.isAuthenticated) {
       setCurrentUser((prev) => ({ ...prev, themePreference: pref }));
     }
   };
 
-  // Sync LocalStorage
-  useEffect(() => { localStorage.setItem('jam_places_v2', JSON.stringify(places)); }, [places]);
-  useEffect(() => { localStorage.setItem('jam_products_v2', JSON.stringify(products)); }, [products]);
-  useEffect(() => { localStorage.setItem('jam_sellers_v2', JSON.stringify(sellers)); }, [sellers]);
-  useEffect(() => { localStorage.setItem('jam_auctions_v2', JSON.stringify(auctions)); }, [auctions]);
-  useEffect(() => { localStorage.setItem('jam_cart_v2', JSON.stringify(cart)); }, [cart]);
-  useEffect(() => { localStorage.setItem('jam_favorites_v2', JSON.stringify(favorites)); }, [favorites]);
-  useEffect(() => { localStorage.setItem('jam_favorite_auctions_v2', JSON.stringify(favoriteAuctions)); }, [favoriteAuctions]);
-  useEffect(() => { localStorage.setItem('jam_orders_v2', JSON.stringify(orders)); }, [orders]);
-  useEffect(() => { localStorage.setItem('jam_reviews_v2', JSON.stringify(reviews)); }, [reviews]);
-  useEffect(() => { localStorage.setItem('jam_notifications_v2', JSON.stringify(notifications)); }, [notifications]);
-  // Authentication is owned by Supabase; never persist demo credentials or a fake signed-in user locally.\n  useEffect(() => { if (!currentUser.isAuthenticated) localStorage.removeItem('jam_current_user_v2'); }, [currentUser.isAuthenticated]);
+  // Sync LocalStorage safely
+  useEffect(() => { safeWriteStorage('jam_places_v2', places); }, [places]);
+  useEffect(() => { safeWriteStorage('jam_products_v2', products); }, [products]);
+  useEffect(() => { safeWriteStorage('jam_sellers_v2', sellers); }, [sellers]);
+  useEffect(() => { safeWriteStorage('jam_auctions_v2', auctions); }, [auctions]);
+  useEffect(() => { safeWriteStorage('jam_cart_v2', cart); }, [cart]);
+  useEffect(() => { safeWriteStorage('jam_favorites_v2', favoritesState); }, [favoritesState]);
+  useEffect(() => { safeWriteStorage('jam_favorite_auctions_v2', favoriteAuctionsState); }, [favoriteAuctionsState]);
+  useEffect(() => { safeWriteStorage('jam_orders_v2', orders); }, [orders]);
+  useEffect(() => { safeWriteStorage('jam_reviews_v2', reviews); }, [reviews]);
+  useEffect(() => { safeWriteStorage('jam_notifications_v2', notifications); }, [notifications]);
+  useEffect(() => { safeWriteStorage('jam_accounts_v1', accounts); }, [accounts]);
+  useEffect(() => { safeWriteStorage('jam_auth_session_v3', currentUser); }, [currentUser]);
+  useEffect(() => { safeWriteStorage('jam_chat_conversations_v1', conversationsState); }, [conversationsState]);
+  useEffect(() => { safeWriteStorage('jam_chat_sound_v1', chatSoundEnabled); }, [chatSoundEnabled]);
 
   // Auction lifecycle checker (scheduled -> active, active -> ended, payment deadline -> payment_expired)
   useEffect(() => {
@@ -456,16 +645,71 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const clearCart = () => setCart([]);
 
+  const openAuthModal = useCallback(
+    (mode: AuthMode = 'register', action: PendingAuthAction | null = null) => {
+      if (action !== undefined) {
+        setPendingAction(action);
+      }
+      setAuthModalMode(mode);
+      setAuthModalOpen(true);
+    },
+    []
+  );
+
+  const closeAuthModal = useCallback(() => {
+    setAuthModalOpen(false);
+    setPendingAction(null);
+  }, []);
+
+  const requireAuth = useCallback(
+    (action: PendingAuthAction): boolean => {
+      if (currentUser.isAuthenticated) {
+        return true;
+      }
+      setPendingAction(action);
+      setAuthModalMode('register');
+      setAuthModalOpen(true);
+      return false;
+    },
+    [currentUser.isAuthenticated]
+  );
+
+  const clearResumedFeedback = useCallback(() => {
+    setLastResumedFeedback(null);
+  }, []);
+
   const toggleFavorite = (productId: string) => {
-    const isFav = favorites.includes(productId);
-    setFavorites((prev) => (isFav ? prev.filter((id) => id !== productId) : [...prev, productId]));
+    if (
+      !requireAuth({
+        type: 'toggle-favorite-product',
+        productId,
+        label: 'Guardar produto nos favoritos',
+      })
+    ) {
+      return;
+    }
+    const isFav = favoritesState.includes(productId);
+    setFavoritesState((prev) =>
+      isFav ? prev.filter((id) => id !== productId) : [...prev, productId]
+    );
     showToast(isFav ? 'Removido dos favoritos' : 'Guardado nos favoritos');
   };
 
   const toggleFavoriteAuction = (auctionId: string) => {
-    setFavoriteAuctions((prev) =>
-      prev.includes(auctionId) ? prev.filter((id) => id !== auctionId) : [...prev, auctionId]
+    if (
+      !requireAuth({
+        type: 'toggle-favorite-auction',
+        auctionId,
+        label: 'Acompanhar licitação nos favoritos',
+      })
+    ) {
+      return;
+    }
+    const isFav = favoriteAuctionsState.includes(auctionId);
+    setFavoriteAuctionsState((prev) =>
+      isFav ? prev.filter((id) => id !== auctionId) : [...prev, auctionId]
     );
+    showToast(isFav ? 'Licitação removida dos favoritos' : 'Licitação guardada nos favoritos');
   };
 
   const addProduct = (productData: Omit<Product, 'id' | 'createdAt'>) => {
@@ -496,6 +740,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       storeLocation,
       role: prev.role === 'admin' ? 'admin' : 'seller',
     }));
+    setAccounts((prev) =>
+      prev.map((acc) =>
+        acc.id === currentUser.id
+          ? {
+              ...acc,
+              isSellerActive: true,
+              storeName,
+              storeLocation,
+              role: acc.role === 'admin' ? 'admin' : 'seller',
+            }
+          : acc
+      )
+    );
     if (userRole === 'customer') setUserRoleState('seller');
     setSellers((prev) => {
       if (prev.some((s) => s.id === currentUser.id)) return prev;
@@ -546,64 +803,81 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Licitação publicada em "Quem Dá Mais?"');
   };
 
+  const executeBidForUser = useCallback(
+    (auctionId: string, amount: number, actor: Pick<UserProfile, 'id' | 'name'>) => {
+      const auction = auctions.find((a) => a.id === auctionId);
+      if (!auction) return { success: false, message: 'Licitação não encontrada.' };
+      if (auction.status !== 'ACTIVE') return { success: false, message: 'Esta licitação não está ativa.' };
+      if (new Date(auction.endTime).getTime() <= Date.now()) {
+        return { success: false, message: 'O prazo desta licitação já terminou.' };
+      }
+
+      const minRequired = auction.bidsCount === 0 ? auction.startingPrice : auction.currentBid + auction.minIncrement;
+      if (amount < minRequired) {
+        return { success: false, message: `A oferta mínima exigida é de ${minRequired.toLocaleString()} Kz.` };
+      }
+
+      const previousLeaderId = auction.winnerId;
+
+      const newBid = {
+        id: `b-${Date.now()}`,
+        auctionId,
+        userId: actor.id,
+        userName: actor.name,
+        amount,
+        timestamp: new Date().toISOString(),
+      };
+
+      setAuctions((prev) =>
+        prev.map((a) =>
+          a.id === auctionId
+            ? {
+                ...a,
+                currentBid: amount,
+                bidsCount: a.bidsCount + 1,
+                winnerName: actor.name,
+                winnerId: actor.id,
+                bids: [newBid, ...a.bids],
+              }
+            : a
+        )
+      );
+
+      setNotifications((prev) => [
+        {
+          id: `notif-${Date.now()}`,
+          title: previousLeaderId && previousLeaderId !== actor.id
+            ? 'Nova Oferta Registada em "Quem Dá Mais?"'
+            : 'Oferta Aceite em "Quem Dá Mais?"',
+          message: `A sua oferta de ${amount.toLocaleString()} Kz em "${auction.title}" é agora a maior oferta.`,
+          timestamp: new Date().toLocaleString(),
+          read: false,
+          type: 'auction',
+        },
+        ...prev,
+      ]);
+
+      showToast(`Oferta de ${amount.toLocaleString()} Kz registada!`);
+      return { success: true, message: 'Oferta colocada com sucesso!' };
+    },
+    [auctions, showToast]
+  );
+
   const placeBid = (auctionId: string, amount: number) => {
-    if (!currentUser.isAuthenticated) {
-      return { success: false, message: 'Inicie sessão na sua conta para participar nas licitações.' };
+    if (
+      !requireAuth({
+        type: 'place-bid',
+        auctionId,
+        amount,
+        label: `Confirmar oferta de ${amount.toLocaleString('pt-AO')} Kz em "Quem Dá Mais?"`,
+      })
+    ) {
+      return {
+        success: false,
+        message: 'Crie uma conta ou inicie sessão para confirmar a sua oferta.',
+      };
     }
-    const auction = auctions.find((a) => a.id === auctionId);
-    if (!auction) return { success: false, message: 'Licitação não encontrada.' };
-    if (auction.status !== 'ACTIVE') return { success: false, message: 'Esta licitação não está ativa.' };
-    if (new Date(auction.endTime).getTime() <= Date.now()) {
-      return { success: false, message: 'O prazo desta licitação já terminou.' };
-    }
-
-    const minRequired = auction.bidsCount === 0 ? auction.startingPrice : auction.currentBid + auction.minIncrement;
-    if (amount < minRequired) {
-      return { success: false, message: `A oferta mínima exigida é de ${minRequired.toLocaleString()} Kz.` };
-    }
-
-    const previousLeaderId = auction.winnerId;
-
-    const newBid = {
-      id: `b-${Date.now()}`,
-      auctionId,
-      userId: currentUser.id,
-      userName: currentUser.name,
-      amount,
-      timestamp: new Date().toISOString(),
-    };
-
-    setAuctions((prev) =>
-      prev.map((a) =>
-        a.id === auctionId
-          ? {
-              ...a,
-              currentBid: amount,
-              bidsCount: a.bidsCount + 1,
-              winnerName: currentUser.name,
-              winnerId: currentUser.id,
-              bids: [newBid, ...a.bids],
-            }
-          : a
-      )
-    );
-
-    setNotifications((prev) => [
-      {
-        id: `notif-${Date.now()}`,
-        title: previousLeaderId && previousLeaderId !== currentUser.id
-          ? 'Nova Oferta Registada em "Quem Dá Mais?"'
-          : 'Oferta Aceite em "Quem Dá Mais?"',
-        message: `A sua oferta de ${amount.toLocaleString()} Kz em "${auction.title}" é agora a maior oferta.`,
-        timestamp: new Date().toLocaleString(),
-        read: false,
-        type: 'auction',
-      },
-      ...prev,
-    ]);
-
-    showToast(`Oferta de ${amount.toLocaleString()} Kz registada!`);
-    return { success: true, message: 'Oferta colocada com sucesso!' };
+    return executeBidForUser(auctionId, amount, currentUser);
   };
 
   const updateAuctionStatus = (auctionId: string, status: AuctionStatus) => {
@@ -638,7 +912,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    const sellerMap = new Map<string, { sellerName: string; items: any[]; subtotal: number }>();
+    const sellerMap = new Map<string, { sellerName: string; items: OrderItem[]; subtotal: number }>();
 
     cart.forEach((cartItem) => {
       const sellerId = cartItem.product.sellerId;
@@ -731,74 +1005,693 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const markNotificationAsRead = (id: string) => {
+    if (!currentUser.isAuthenticated) return;
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
   };
 
   const markAllNotificationsAsRead = () => {
+    if (!currentUser.isAuthenticated) return;
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
 
   const updateUserProfile = (updates: Partial<UserProfile>) => {
     setCurrentUser((prev) => ({ ...prev, ...updates }));
-    if (supabase && currentUser.isAuthenticated) {
-      const profileUpdates: { display_name?: string; phone?: string | null; avatar_url?: string | null } = {};
-      if (typeof updates.name === 'string') profileUpdates.display_name = updates.name.trim();
-      if (typeof updates.phone === 'string') profileUpdates.phone = updates.phone.trim() || null;
-      if (typeof updates.avatar === 'string') profileUpdates.avatar_url = updates.avatar || null;
-      void supabase.from('profiles').update(profileUpdates).eq('id', currentUser.id)
-        .then(({ error }) => { if (error) showToast(`Não foi possível guardar o perfil: ${error.message}`); else showToast('Perfil atualizado!'); });
-    } else {
-      showToast('Perfil atualizado nesta sessão. Inicia sessão para guardar na conta.');
+    setAccounts((prev) =>
+      prev.map((acc) =>
+        acc.id === currentUser.id
+          ? {
+              ...acc,
+              name: updates.name ?? acc.name,
+              email: updates.email ?? acc.email,
+              phone: updates.phone ?? acc.phone,
+            }
+          : acc
+      )
+    );
+    showToast('Perfil atualizado!');
+  };
+
+  const pulseChatPopupHighlight = useCallback(() => {
+    setChatPopupHighlight(true);
+    if (popupHighlightTimerRef.current) {
+      clearTimeout(popupHighlightTimerRef.current);
     }
-  };
+    popupHighlightTimerRef.current = setTimeout(() => {
+      setChatPopupHighlight(false);
+      popupHighlightTimerRef.current = null;
+    }, 3200);
+  }, []);
 
-  const signUp = async (name: string, email: string, password: string) => {
-    if (!supabase) return { success: false, message: 'A ligação ao Supabase ainda não está configurada.' };
-    const { data, error } = await supabase.auth.signUp({
-      email: email.trim().toLowerCase(),
-      password,
-      options: {
-        data: { full_name: name.trim() },
-        emailRedirectTo: window.location.origin,
-      },
-    });
-    if (error) return { success: false, message: error.message };
-    if (data.session?.user) await applySupabaseUser(data.session.user);
-    return {
-      success: true,
-      message: data.session ? 'Conta criada e sessão iniciada.' : 'Conta criada. Verifica o teu email para confirmares o registo antes de iniciares sessão.',
+  const markConversationAsRead = useCallback((conversationId: string) => {
+    const actor = currentUserRef.current;
+    if (!actor.isAuthenticated) return;
+    setConversationsState((prev) =>
+      prev.map((conv) => {
+        if (conv.id !== conversationId) return conv;
+        const isBuyer = conv.buyerId === actor.id;
+        const isSeller = isUserSellerOf(conv.sellerId, conv.sellerName, actor);
+        const nextBuyerUnread = isBuyer ? 0 : conv.unreadForBuyer;
+        const nextSellerUnread = isSeller ? 0 : conv.unreadForSeller;
+        if (nextBuyerUnread === conv.unreadForBuyer && nextSellerUnread === conv.unreadForSeller) {
+          return conv;
+        }
+        return {
+          ...conv,
+          unreadForBuyer: nextBuyerUnread,
+          unreadForSeller: nextSellerUnread,
+        };
+      })
+    );
+  }, []);
+
+  const notifyIncomingChatMessage = useCallback(
+    (conversationId: string) => {
+      const actor = currentUserRef.current;
+      if (!actor.isAuthenticated) return;
+
+      const isFocusedInMessagesThread =
+        typeof document !== 'undefined' &&
+        !document.hidden &&
+        currentViewRef.current === 'messages' &&
+        activeChatIdRef.current === conversationId;
+
+      const isFocusedInExpandedWidget =
+        typeof document !== 'undefined' &&
+        !document.hidden &&
+        chatPopupOpenRef.current &&
+        !chatPopupMinimizedRef.current &&
+        activeChatIdRef.current === conversationId;
+
+      if (!isFocusedInMessagesThread && !isFocusedInExpandedWidget) {
+        playChatNotificationSound(chatSoundEnabledRef.current);
+      }
+
+      if (currentViewRef.current !== 'messages') {
+        if (!chatPopupOpenRef.current) {
+          setActiveChatId(conversationId);
+        }
+        pulseChatPopupHighlight();
+      }
+    },
+    [pulseChatPopupHighlight]
+  );
+
+  // Sync chat conversations & mute preference across browser tabs
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === 'jam_chat_sound_v1' && event.newValue) {
+        try {
+          setChatSoundEnabled(Boolean(JSON.parse(event.newValue)));
+        } catch {
+          // Ignore malformed value
+        }
+      }
+      if (event.key === 'jam_chat_conversations_v1' && event.newValue) {
+        try {
+          const parsed = JSON.parse(event.newValue) as ChatConversation[];
+          if (!Array.isArray(parsed)) return;
+          const actor = currentUserRef.current;
+          setConversationsState((prev) => {
+            if (actor.isAuthenticated) {
+              const incomingConv = parsed.find((nextConv) => {
+                const prevConv = prev.find((c) => c.id === nextConv.id);
+                const nextUnread =
+                  (nextConv.buyerId === actor.id ? nextConv.unreadForBuyer : 0) +
+                  (isUserSellerOf(nextConv.sellerId, nextConv.sellerName, actor)
+                    ? nextConv.unreadForSeller
+                    : 0);
+                const prevUnread = prevConv
+                  ? (prevConv.buyerId === actor.id ? prevConv.unreadForBuyer : 0) +
+                    (isUserSellerOf(prevConv.sellerId, prevConv.sellerName, actor)
+                      ? prevConv.unreadForSeller
+                      : 0)
+                  : 0;
+                return nextUnread > prevUnread;
+              });
+              if (incomingConv) {
+                setTimeout(() => notifyIncomingChatMessage(incomingConv.id), 0);
+              }
+            }
+            return parsed;
+          });
+        } catch {
+          // Ignore malformed storage payload
+        }
+      }
     };
-  };
 
-  const signIn = async (email: string, password: string) => {
-    if (!supabase) return { success: false, message: 'A ligação ao Supabase ainda não está configurada.' };
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.trim().toLowerCase(),
-      password,
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [notifyIncomingChatMessage]);
+
+  const toggleChatSound = useCallback(() => {
+    unlockChatAudio();
+    setChatSoundEnabled((prev) => {
+      const next = !prev;
+      showToast(next ? 'Som de notificações de chat ativado.' : 'Som de notificações de chat silenciado.');
+      return next;
     });
-    if (error) return { success: false, message: error.message };
-    await applySupabaseUser(data.user);
-    return { success: true, message: 'Sessão iniciada com sucesso.' };
-  };
+  }, [showToast]);
 
-  const logoutUser = async () => {
-    if (supabase) {
-      const { error } = await supabase.auth.signOut();
-      if (error) {
-        showToast(error.message);
+  const openProductChatForUser = useCallback(
+    (product: Product, actor: UserProfile) => {
+      unlockChatAudio();
+
+      if (isUserSellerOf(product.sellerId, product.sellerName, actor)) {
+        const ownConv = conversationsState.find((c) => c.productId === product.id);
+        if (ownConv) {
+          setActiveChatId(ownConv.id);
+          setChatPopupOpen(true);
+          setChatPopupMinimized(false);
+          markConversationAsRead(ownConv.id);
+        } else {
+          showToast('Este anúncio pertence à sua loja. A abrir Mensagens...');
+          setCurrentView('messages');
+        }
         return;
       }
+
+      const existing = conversationsState.find(
+        (c) => c.productId === product.id && c.buyerId === actor.id
+      );
+
+      if (existing) {
+        setActiveChatId(existing.id);
+        setChatPopupOpen(true);
+        setChatPopupMinimized(false);
+        markConversationAsRead(existing.id);
+        return;
+      }
+
+      const newConvId = `conv-${Date.now()}`;
+      const newConversation: ChatConversation = {
+        id: newConvId,
+        productId: product.id,
+        productTitle: product.title,
+        productPrice: product.price,
+        productImage: product.images[0] || '',
+        buyerId: actor.id,
+        buyerName: actor.name,
+        sellerId: product.sellerId,
+        sellerName: product.sellerName,
+        lastMessageText: `Conversa iniciada sobre ${product.title}`,
+        lastMessageAt: new Date().toISOString(),
+        unreadForBuyer: 0,
+        unreadForSeller: 0,
+        messages: [],
+      };
+
+      setConversationsState((prev) => [newConversation, ...prev]);
+      setActiveChatId(newConvId);
+      setChatPopupOpen(true);
+      setChatPopupMinimized(false);
+    },
+    [conversationsState, markConversationAsRead, setCurrentView, showToast]
+  );
+
+  const openProductChat = useCallback(
+    (product: Product) => {
+      if (
+        !requireAuth({
+          type: 'open-contact-seller',
+          productId: product.id,
+          label: `Enviar mensagem para ${product.sellerName}`,
+        })
+      ) {
+        return;
+      }
+      openProductChatForUser(product, currentUser);
+    },
+    [currentUser, openProductChatForUser, requireAuth]
+  );
+
+  const openConversationInPopup = useCallback(
+    (conversationId: string) => {
+      unlockChatAudio();
+      setActiveChatId(conversationId);
+      setChatPopupOpen(true);
+      setChatPopupMinimized(false);
+      markConversationAsRead(conversationId);
+    },
+    [markConversationAsRead]
+  );
+
+  const selectMessagesConversation = useCallback(
+    (conversationId: string | null) => {
+      unlockChatAudio();
+      setActiveChatId(conversationId);
+      if (conversationId) {
+        markConversationAsRead(conversationId);
+      }
+    },
+    [markConversationAsRead]
+  );
+
+  const closeChatPopup = useCallback(() => {
+    setChatPopupOpen(false);
+    setChatPopupMinimized(true);
+    setChatPopupHighlight(false);
+  }, []);
+
+  const openChatWidget = useCallback(() => {
+    unlockChatAudio();
+    if (
+      !requireAuth({
+        type: 'open-chat-widget',
+        label: 'Abrir as suas mensagens e conversas',
+      })
+    ) {
+      return;
     }
-    setCurrentUser(guestUser);
+    setChatPopupOpen(true);
+    setChatPopupMinimized(false);
+    setChatPopupHighlight(false);
+    if (activeChatIdRef.current) {
+      markConversationAsRead(activeChatIdRef.current);
+    }
+  }, [markConversationAsRead, requireAuth]);
+
+  const toggleMinimizeChatPopup = useCallback(() => {
+    unlockChatAudio();
+    setChatPopupOpen((prev) => {
+      const next = !prev;
+      setChatPopupMinimized(!next);
+      if (next && activeChatIdRef.current) {
+        markConversationAsRead(activeChatIdRef.current);
+      }
+      return next;
+    });
+  }, [markConversationAsRead]);
+
+  const sendChatMessage = useCallback(
+    (conversationId: string, rawText: string) => {
+      const actor = currentUserRef.current;
+      if (!actor.isAuthenticated) {
+        return { success: false, message: 'Inicie sessão para enviar mensagens.' };
+      }
+      const cleanText = rawText.trim();
+      if (!cleanText) {
+        return { success: false, message: 'Escreva uma mensagem de texto.' };
+      }
+
+      unlockChatAudio();
+      const targetConv = conversationsState.find((c) => c.id === conversationId);
+      if (!targetConv) {
+        return { success: false, message: 'Conversa não encontrada.' };
+      }
+
+      const senderIsBuyer = targetConv.buyerId === actor.id;
+      const nowIso = new Date().toISOString();
+      const newMsg: ChatMessage = {
+        id: `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        conversationId,
+        senderId: actor.id,
+        senderName: senderIsBuyer ? actor.name : actor.storeName || actor.name,
+        text: cleanText,
+        createdAt: nowIso,
+      };
+
+      setConversationsState((prev) =>
+        prev.map((conv) => {
+          if (conv.id !== conversationId) return conv;
+          return {
+            ...conv,
+            lastMessageText: cleanText,
+            lastMessageAt: nowIso,
+            unreadForBuyer: senderIsBuyer ? 0 : conv.unreadForBuyer + 1,
+            unreadForSeller: senderIsBuyer ? conv.unreadForSeller + 1 : 0,
+            messages: [...conv.messages, newMsg],
+          };
+        })
+      );
+
+      // Simulate realistic counterparty reply in DEMO MODE when messaging another user
+      const counterpartyId = senderIsBuyer ? targetConv.sellerId : targetConv.buyerId;
+      const counterpartyName = senderIsBuyer ? targetConv.sellerName : targetConv.buyerName;
+      if (counterpartyId !== actor.id) {
+        const replyIndex = targetConv.messages.length % DEMO_AUTO_REPLIES.length;
+        const replyTimer = setTimeout(() => {
+          const latestActor = currentUserRef.current;
+          if (!latestActor.isAuthenticated || latestActor.id !== actor.id) return;
+
+          const replyIso = new Date().toISOString();
+          const replyText = DEMO_AUTO_REPLIES[replyIndex];
+          const replyMsg: ChatMessage = {
+            id: `msg-${Date.now()}-reply`,
+            conversationId,
+            senderId: counterpartyId,
+            senderName: counterpartyName,
+            text: replyText,
+            createdAt: replyIso,
+          };
+
+          const isViewingExpandedPopup =
+            chatPopupOpenRef.current &&
+            !chatPopupMinimizedRef.current &&
+            activeChatIdRef.current === conversationId &&
+            currentViewRef.current !== 'messages';
+
+          const isFocusedInMessages =
+            typeof document !== 'undefined' &&
+            !document.hidden &&
+            currentViewRef.current === 'messages' &&
+            activeChatIdRef.current === conversationId;
+
+          const shouldMarkUnread = !isViewingExpandedPopup && !isFocusedInMessages;
+
+          setConversationsState((prev) =>
+            prev.map((conv) => {
+              if (conv.id !== conversationId) return conv;
+              return {
+                ...conv,
+                lastMessageText: replyText,
+                lastMessageAt: replyIso,
+                unreadForBuyer:
+                  senderIsBuyer && shouldMarkUnread ? conv.unreadForBuyer + 1 : conv.unreadForBuyer,
+                unreadForSeller:
+                  !senderIsBuyer && shouldMarkUnread ? conv.unreadForSeller + 1 : conv.unreadForSeller,
+                messages: [...conv.messages, replyMsg],
+              };
+            })
+          );
+
+          notifyIncomingChatMessage(conversationId);
+        }, 2200);
+
+        demoReplyTimersRef.current.push(replyTimer);
+      }
+
+      return { success: true };
+    },
+    [conversationsState, notifyIncomingChatMessage]
+  );
+
+  const conversations = React.useMemo(() => {
+    if (!currentUser.isAuthenticated) return [];
+    return conversationsState
+      .filter(
+        (conv) =>
+          conv.buyerId === currentUser.id ||
+          isUserSellerOf(conv.sellerId, conv.sellerName, currentUser)
+      )
+      .sort(
+        (a, b) =>
+          new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime()
+      );
+  }, [conversationsState, currentUser]);
+
+  const totalUnreadMessages = React.useMemo(() => {
+    if (!currentUser.isAuthenticated) return 0;
+    return conversations.reduce((sum, conv) => {
+      let count = 0;
+      if (conv.buyerId === currentUser.id) count += conv.unreadForBuyer;
+      if (isUserSellerOf(conv.sellerId, conv.sellerName, currentUser)) {
+        count += conv.unreadForSeller;
+      }
+      return sum + count;
+    }, 0);
+  }, [conversations, currentUser]);
+
+  const executePendingAction = useCallback(
+    (action: PendingAuthAction | null, authedUser: UserProfile) => {
+      if (!action) return;
+
+      switch (action.type) {
+        case 'navigate': {
+          if (action.sellTargetPlace !== undefined) {
+            setSellTargetPlace(action.sellTargetPlace);
+          }
+          setCurrentView(action.targetView);
+          break;
+        }
+        case 'toggle-favorite-product': {
+          setFavoritesState((prev) =>
+            prev.includes(action.productId) ? prev : [...prev, action.productId]
+          );
+          showToast('Produto guardado nos seus favoritos!');
+          break;
+        }
+        case 'toggle-favorite-auction': {
+          setFavoriteAuctionsState((prev) =>
+            prev.includes(action.auctionId) ? prev : [...prev, action.auctionId]
+          );
+          showToast('Licitação guardada nos seus favoritos!');
+          break;
+        }
+        case 'open-contact-seller': {
+          const prod = products.find((p) => p.id === action.productId);
+          if (prod) {
+            setSelectedProduct(prod);
+            setCurrentView('product-detail');
+            openProductChatForUser(prod, authedUser);
+          } else {
+            setPendingContactProductId(action.productId);
+            setCurrentView('product-detail');
+          }
+          break;
+        }
+        case 'submit-review': {
+          const newRev: UserReview = {
+            productId: action.productId,
+            userId: authedUser.id,
+            userName: authedUser.name,
+            rating: action.rating,
+            comment: action.comment,
+            id: `rev-${Date.now()}`,
+            date: new Date().toISOString().split('T')[0],
+          };
+          setReviews((prev) => [newRev, ...prev]);
+          const prod = products.find((p) => p.id === action.productId);
+          if (prod) {
+            setSelectedProduct(prod);
+          }
+          setCurrentView('product-detail');
+          setLastResumedFeedback({
+            actionType: 'submit-review',
+            targetId: action.productId,
+            success: true,
+            message: 'Avaliação publicada!',
+            timestamp: Date.now(),
+          });
+          showToast('Avaliação publicada com sucesso!');
+          break;
+        }
+        case 'place-bid': {
+          setSelectedAuctionId(action.auctionId);
+          setCurrentView('auctions');
+          const res = executeBidForUser(action.auctionId, action.amount, authedUser);
+          setLastResumedFeedback({
+            actionType: 'place-bid',
+            targetId: action.auctionId,
+            success: res.success,
+            message: res.message,
+            timestamp: Date.now(),
+          });
+          break;
+        }
+        case 'open-chat-widget': {
+          setChatPopupOpen(true);
+          setChatPopupMinimized(false);
+          setChatPopupHighlight(false);
+          break;
+        }
+        case 'open-notifications': {
+          setLastResumedFeedback({
+            actionType: 'open-notifications',
+            success: true,
+            message: 'Notificações ativadas!',
+            timestamp: Date.now(),
+          });
+          break;
+        }
+        case 'checkout': {
+          setCartDrawerOpen(false);
+          setCurrentView('cart');
+          break;
+        }
+      }
+    },
+    [executeBidForUser, openProductChatForUser, products, setCurrentView, showToast]
+  );
+
+  const completeAuthentication = useCallback(
+    (nextUser: UserProfile, toastText: string) => {
+      const actionToResume = pendingAction;
+      setCurrentUser(nextUser);
+      setUserRoleState(nextUser.role || 'customer');
+      setPendingAction(null);
+      setAuthModalOpen(false);
+      showToast(toastText);
+      executePendingAction(actionToResume, nextUser);
+    },
+    [executePendingAction, pendingAction, showToast]
+  );
+
+  const registerAccount = useCallback(
+    (input: { name: string; email: string; phone: string }) => {
+      const cleanName = input.name.trim();
+      const cleanEmail = input.email.trim().toLowerCase();
+      const cleanPhone = input.phone.trim();
+
+      if (!cleanName || !cleanEmail || !cleanPhone) {
+        return { success: false, message: 'Preencha nome, email e telemóvel.' };
+      }
+
+      const existing = accounts.find((acc) => acc.email.toLowerCase() === cleanEmail);
+      if (existing) {
+        return {
+          success: false,
+          message: 'Já existe uma conta com este email. Use "Iniciar Sessão".',
+        };
+      }
+
+      const newAccount: RegisteredAccount = {
+        id: `user-${Date.now()}`,
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        role: 'customer',
+        isSellerActive: false,
+      };
+
+      setAccounts((prev) => [...prev, newAccount]);
+
+      const nextUser: UserProfile = {
+        id: newAccount.id,
+        name: newAccount.name,
+        email: newAccount.email,
+        phone: newAccount.phone,
+        role: newAccount.role,
+        isAuthenticated: true,
+        isSellerActive: false,
+        avatar: '',
+        themePreference,
+        addresses: [],
+        favorites: [],
+        favoriteAuctions: [],
+      };
+
+      completeAuthentication(nextUser, `Conta criada! Bem-vindo(a), ${cleanName}`);
+      return { success: true, message: 'Conta criada com sucesso!' };
+    },
+    [accounts, completeAuthentication, themePreference]
+  );
+
+  const loginWithEmail = useCallback(
+    (email: string) => {
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanEmail) {
+        return { success: false, message: 'Indique o email da sua conta.' };
+      }
+
+      const found = accounts.find((acc) => acc.email.toLowerCase() === cleanEmail);
+      if (!found) {
+        return {
+          success: false,
+          message: 'Email não encontrado. Crie uma conta nova ou use a Conta Demo.',
+        };
+      }
+
+      const nextUser: UserProfile = {
+        id: found.id,
+        name: found.name,
+        email: found.email,
+        phone: found.phone,
+        role: found.role,
+        isAuthenticated: true,
+        isSellerActive: found.isSellerActive,
+        storeName: found.storeName,
+        storeLocation: found.storeLocation,
+        avatar: '',
+        themePreference,
+        addresses:
+          found.id === 'user-1'
+            ? [
+                {
+                  id: 'addr-1',
+                  street: 'Rua Major Kanhangulo 142',
+                  city: 'Luanda',
+                  province: 'Luanda',
+                  isDefault: true,
+                },
+              ]
+            : [],
+        favorites: favoritesState,
+        favoriteAuctions: favoriteAuctionsState,
+      };
+
+      completeAuthentication(nextUser, `Sessão iniciada como ${found.name}`);
+      return { success: true, message: 'Sessão iniciada com sucesso!' };
+    },
+    [accounts, completeAuthentication, favoriteAuctionsState, favoritesState, themePreference]
+  );
+
+  const loginAsDemoUser = useCallback(
+    (name: string = 'Manuel Domingos', email: string = 'manuel.domingos@gmail.com') => {
+      const cleanEmail = email.trim().toLowerCase();
+      const matched = accounts.find((acc) => acc.email.toLowerCase() === cleanEmail);
+      const isDefaultDemo = cleanEmail === 'manuel.domingos@gmail.com';
+
+      const nextUser: UserProfile = {
+        id: matched?.id || 'user-1',
+        name: matched?.name || name.trim() || 'Manuel Domingos',
+        email: matched?.email || cleanEmail || 'manuel.domingos@gmail.com',
+        phone: matched?.phone || '+244 923 456 789',
+        role: matched?.role || 'customer',
+        isAuthenticated: true,
+        isSellerActive: matched?.isSellerActive ?? true,
+        storeName: matched?.storeName || 'KambaTech Store',
+        storeLocation: matched?.storeLocation || 'Luanda, Viana',
+        avatar: '',
+        themePreference,
+        addresses: [
+          {
+            id: 'addr-1',
+            street: 'Rua Major Kanhangulo 142',
+            city: 'Luanda',
+            province: 'Luanda',
+            isDefault: true,
+          },
+        ],
+        favorites: isDefaultDemo ? ['prod-1', 'prod-3'] : favoritesState,
+        favoriteAuctions: isDefaultDemo ? ['auc-1'] : favoriteAuctionsState,
+      };
+
+      if (isDefaultDemo && favoritesState.length === 0) {
+        setFavoritesState(['prod-1', 'prod-3']);
+      }
+      if (isDefaultDemo && favoriteAuctionsState.length === 0) {
+        setFavoriteAuctionsState(['auc-1']);
+      }
+
+      completeAuthentication(nextUser, `Sessão iniciada como ${nextUser.name}`);
+    },
+    [accounts, completeAuthentication, favoriteAuctionsState, favoritesState, themePreference]
+  );
+
+  const logoutUser = useCallback(() => {
+    demoReplyTimersRef.current.forEach((timerId) => clearTimeout(timerId));
+    demoReplyTimersRef.current = [];
+    setCurrentUser({ ...GUEST_PROFILE, themePreference });
     setUserRoleState('customer');
-    showToast('Sessão terminada.');
-  };
+    setPendingAction(null);
+    setAuthModalOpen(false);
+    setChatPopupOpen(false);
+    setChatPopupMinimized(false);
+    setChatPopupHighlight(false);
+    setActiveChatId(null);
+    if (['admin', 'sell', 'favorites', 'messages'].includes(currentView)) {
+      setCurrentView('home');
+    }
+    showToast('Sessão terminada. A navegar como visitante.');
+  }, [currentView, setCurrentView, showToast, themePreference]);
 
   return (
     <AppContext.Provider
       value={{
         currentView,
         setCurrentView,
+        goToHome,
         selectedPlace,
         setSelectedPlace,
         sellTargetPlace,
@@ -820,7 +1713,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         favoriteAuctions,
         orders,
         reviews,
-        notifications,
+        notifications: currentUser.isAuthenticated ? notifications : [],
         currentUser,
         addToCart,
         removeFromCart,
@@ -845,16 +1738,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         markNotificationAsRead,
         markAllNotificationsAsRead,
         updateUserProfile,
-        signUp,
-        signIn,
+        authModalOpen,
+        authModalMode,
+        setAuthModalMode,
+        pendingAction,
+        pendingContactProductId,
+        setPendingContactProductId,
+        lastResumedFeedback,
+        clearResumedFeedback,
+        requireAuth,
+        openAuthModal,
+        closeAuthModal,
+        registerAccount,
+        loginWithEmail,
+        loginAsDemoUser,
         logoutUser,
-        authLoading,
         userRole,
         setUserRole,
         searchQuery,
         setSearchQuery,
         themePreference,
         setThemePreference,
+        conversations,
+        totalUnreadMessages,
+        activeChatId,
+        chatPopupOpen,
+        chatPopupMinimized,
+        chatPopupHighlight,
+        chatSoundEnabled,
+        toggleChatSound,
+        openChatWidget,
+        openProductChat,
+        openConversationInPopup,
+        selectMessagesConversation,
+        closeChatPopup,
+        toggleMinimizeChatPopup,
+        markConversationAsRead,
+        sendChatMessage,
       }}
     >
       {children}

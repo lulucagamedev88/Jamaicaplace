@@ -12,7 +12,45 @@ export const FavoritesView: React.FC = () => {
     toggleFavoriteAuction,
     setSelectedAuctionId,
     setCurrentView,
+    currentUser,
+    openAuthModal,
   } = useApp();
+
+  if (!currentUser.isAuthenticated) {
+    return (
+      <div className="bg-app text-primary py-14 px-4 text-center max-w-lg mx-auto space-y-4">
+        <Heart className="w-12 h-12 text-[#FF7900] mx-auto" />
+        <h1 className="font-sans text-2xl font-extrabold text-primary">
+          Guarde os seus produtos favoritos
+        </h1>
+        <p className="font-sans text-sm text-secondary">
+          Crie uma conta gratuita ou inicie sessão para acompanhar produtos e licitações em Quem Dá Mais?.
+        </p>
+        <div className="flex flex-wrap justify-center gap-3 pt-1">
+          <button
+            type="button"
+            onClick={() =>
+              openAuthModal('register', {
+                type: 'navigate',
+                targetView: 'favorites',
+                label: 'Aceder aos seus Favoritos',
+              })
+            }
+            className="btn-accent px-5 py-2.5 rounded-xl text-sm"
+          >
+            Criar Conta / Entrar
+          </button>
+          <button
+            type="button"
+            onClick={() => setCurrentView('places')}
+            className="px-5 py-2.5 rounded-xl bg-surface-secondary border border-theme font-sans text-sm font-bold text-primary"
+          >
+            Explorar Produtos
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const favProducts = products.filter((p) => favorites.includes(p.id));
   const favAuctionsList = auctions.filter((a) => favoriteAuctions.includes(a.id));

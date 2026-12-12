@@ -13,8 +13,12 @@ import {
   Trash2,
   X,
   CheckCircle2,
+  MessageSquare,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+
+type SellTab = 'places' | 'publish' | 'my-products' | 'orders';
+const MAX_UPLOAD_SIZE_BYTES = 2 * 1024 * 1024;
 
 const PRESET_IMAGES = [
   { label: 'Tech / Eletrónica', url: '/src/assets/images/jam_tech_place_1796720484217.jpg' },
@@ -36,11 +40,15 @@ export const SellView: React.FC = () => {
     deleteProduct,
     updateOrderStatus,
     setCurrentView,
+    showToast,
+    openAuthModal,
+    totalUnreadMessages,
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'places' | 'publish' | 'my-products' | 'orders'>(
+  const [activeTab, setActiveTab] = useState<SellTab>(
     sellTargetPlace ? 'publish' : 'places'
   );
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Seller activation form
   const [storeNameInput, setStoreNameInput] = useState(currentUser.storeName || '');
@@ -107,12 +115,24 @@ export const SellView: React.FC = () => {
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Selecione apenas um ficheiro de imagem válido.');
+      return;
+    }
+    if (file.size > MAX_UPLOAD_SIZE_BYTES) {
+      showToast('A imagem excede 2 MB. Escolha uma imagem mais leve.');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         setImageUrl(reader.result);
       }
+    };
+    reader.onerror = () => {
+      showToast('Não foi possível ler a imagem selecionada.');
     };
     reader.readAsDataURL(file);
   };
@@ -154,6 +174,42 @@ export const SellView: React.FC = () => {
     setEditingProduct(null);
   };
 
+  if (!currentUser.isAuthenticated) {
+    return (
+      <div className="bg-app text-primary py-14 px-4 text-center max-w-lg mx-auto space-y-4">
+        <Store className="w-12 h-12 text-[#FF7900] mx-auto" />
+        <h1 className="font-sans text-2xl font-extrabold text-primary">
+          Crie uma conta para vender no Jamaicaplace
+        </h1>
+        <p className="font-sans text-sm text-secondary">
+          Para publicar artigos, ativar a sua loja e gerir vendas precisa de estar registado ou iniciar sessão.
+        </p>
+        <div className="flex flex-wrap justify-center gap-3 pt-1">
+          <button
+            type="button"
+            onClick={() =>
+              openAuthModal('register', {
+                type: 'navigate',
+                targetView: 'sell',
+                label: 'Publicar produtos e gerir loja em Vender',
+              })
+            }
+            className="btn-accent px-5 py-2.5 rounded-xl text-sm"
+          >
+            Criar Conta / Entrar
+          </button>
+          <button
+            type="button"
+            onClick={() => setCurrentView('home')}
+            className="px-5 py-2.5 rounded-xl bg-surface-secondary border border-theme font-sans text-sm font-bold text-primary"
+          >
+            Continuar como visitante
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-app text-primary py-8 sm:py-12 px-4 sm:px-6">
       <div className="max-w-7xl mx-auto space-y-8">
@@ -178,19 +234,21 @@ export const SellView: React.FC = () => {
 
           {/* Navigation Tabs */}
           <div className="flex flex-wrap gap-2">
-            {[
-              { id: 'places', label: 'Escolher Place', icon: Store },
-              { id: 'publish', label: 'Publicar Produto', icon: PlusCircle },
-              { id: 'my-products', label: `Meus Produtos (${myProducts.length})`, icon: Package },
-              { id: 'orders', label: `Vendas (${myOrders.length})`, icon: Truck },
-            ].map((t) => {
+            {(
+              [
+                { id: 'places', label: 'Escolher Place', icon: Store },
+                { id: 'publish', label: 'Publicar Produto', icon: PlusCircle },
+                { id: 'my-products', label: `Meus Produtos (${myProducts.length})`, icon: Package },
+                { id: 'orders', label: `Vendas (${myOrders.length})`, icon: Truck },
+              ] as { id: SellTab; label: string; icon: typeof Store }[]
+            ).map((t) => {
               const Icon = t.icon;
               const active = activeTab === t.id;
               return (
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setActiveTab(t.id as any)}
+                  onClick={() => setActiveTab(t.id)}
                   className={`px-3.5 py-2.5 rounded-xl font-sans text-xs font-bold inline-flex items-center gap-1.5 border transition-colors ${
                     active
                       ? 'bg-[#FF7900] text-[#111111] border-[#FF7900]'
@@ -202,6 +260,19 @@ export const SellView: React.FC = () => {
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => setCurrentView('messages')}
+              className="px-3.5 py-2.5 rounded-xl font-sans text-xs font-bold inline-flex items-center gap-1.5 border bg-surface-secondary text-primary border-theme hover:border-[#FF7900] transition-colors"
+            >
+              <MessageSquare className="w-4 h-4 text-[#FF7900]" />
+              <span>Mensagens</span>
+              {totalUnreadMessages > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#FF7900] text-[#111111] text-[10px] font-extrabold tabular-nums">
+                  {totalUnreadMessages}
+                </span>
+              )}
+            </button>
           </div>
         </div>
 
@@ -582,22 +653,47 @@ export const SellView: React.FC = () => {
                     </div>
 
                     <div className="flex gap-2 pt-3 border-t border-theme">
-                      <button
-                        type="button"
-                        onClick={() => setEditingProduct(prod)}
-                        className="flex-1 h-9 rounded-xl bg-surface-secondary border border-theme hover:border-[#FF7900] font-sans text-xs font-bold text-primary inline-flex items-center justify-center gap-1.5"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteProduct(prod.id)}
-                        className="h-9 px-3 rounded-xl bg-red-500/10 border border-red-500/30 font-sans text-xs font-bold text-red-400 inline-flex items-center justify-center gap-1"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Remover
-                      </button>
+                      {confirmDeleteId === prod.id ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteProduct(prod.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="flex-1 h-9 px-3 rounded-xl bg-red-600 text-white font-sans text-xs font-bold inline-flex items-center justify-center gap-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Confirmar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="h-9 px-3 rounded-xl bg-surface-secondary border border-theme font-sans text-xs font-bold text-primary"
+                          >
+                            Cancelar
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setEditingProduct(prod)}
+                            className="flex-1 h-9 rounded-xl bg-surface-secondary border border-theme hover:border-[#FF7900] font-sans text-xs font-bold text-primary inline-flex items-center justify-center gap-1.5"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(prod.id)}
+                            className="h-9 px-3 rounded-xl bg-red-500/10 border border-red-500/30 font-sans text-xs font-bold text-red-400 inline-flex items-center justify-center gap-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Remover
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 ))}

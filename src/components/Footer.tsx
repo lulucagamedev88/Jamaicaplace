@@ -4,9 +4,46 @@ import { BrandLogo } from './BrandLogo';
 import { MapPin, ShieldCheck } from 'lucide-react';
 
 export const Footer: React.FC = () => {
-  const { setCurrentView, setSelectedPlace, places } = useApp();
+  const { setCurrentView, goToHome, setSelectedPlace, places, requireAuth } = useApp();
 
   const navigate = (view: string, placeSlug?: string) => {
+    if (view === 'home') {
+      goToHome();
+      return;
+    }
+    if (view === 'sell') {
+      if (
+        !requireAuth({
+          type: 'navigate',
+          targetView: 'sell',
+          sellTargetPlace: null,
+          label: 'Publicar ou gerir os seus anúncios em Vender',
+        })
+      ) {
+        return;
+      }
+    } else if (view === 'favorites') {
+      if (
+        !requireAuth({
+          type: 'navigate',
+          targetView: 'favorites',
+          label: 'Aceder aos seus artigos e licitações favoritas',
+        })
+      ) {
+        return;
+      }
+    } else if (view === 'messages') {
+      if (
+        !requireAuth({
+          type: 'navigate',
+          targetView: 'messages',
+          label: 'Aceder às suas conversas em Mensagens',
+        })
+      ) {
+        return;
+      }
+    }
+
     if (placeSlug) {
       setSelectedPlace(placeSlug);
     } else if (view === 'places') {
@@ -21,13 +58,12 @@ export const Footer: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pb-10 border-b border-theme">
           {/* Brand Column */}
           <div className="space-y-4">
-            <button
-              type="button"
+            <BrandLogo
+              variant="vertical"
+              size="md"
+              className="!items-start text-left"
               onClick={() => navigate('home')}
-              className="text-left focus:outline-none"
-            >
-              <BrandLogo variant="vertical" size="md" className="!items-start" />
-            </button>
+            />
             <p className="font-sans text-sm text-secondary leading-relaxed">
               O marketplace multi-vendedor de Angola organizado por Places of Market, vendas diretas e licitações em tempo real.
             </p>
@@ -118,6 +154,15 @@ export const Footer: React.FC = () => {
                   className="text-secondary hover:text-[#FF7900] transition-colors"
                 >
                   Minha Conta
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => navigate('messages')}
+                  className="text-secondary hover:text-[#FF7900] transition-colors"
+                >
+                  Mensagens (Chat)
                 </button>
               </li>
               <li>

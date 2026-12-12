@@ -20,6 +20,7 @@ export const Header: React.FC = () => {
   const {
     currentView,
     setCurrentView,
+    goToHome,
     setSelectedPlace,
     setSellTargetPlace,
     cart,
@@ -34,6 +35,10 @@ export const Header: React.FC = () => {
     setSearchQuery,
     themePreference,
     setThemePreference,
+    requireAuth,
+    openAuthModal,
+    lastResumedFeedback,
+    clearResumedFeedback,
   } = useApp();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -60,13 +65,57 @@ export const Header: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
+  useEffect(() => {
+    if (!currentUser.isAuthenticated) {
+      setNotifOpen(false);
+      return;
+    }
+    if (lastResumedFeedback?.actionType === 'open-notifications') {
+      setNotifOpen(true);
+      clearResumedFeedback();
+    }
+  }, [currentUser.isAuthenticated, lastResumedFeedback, clearResumedFeedback]);
+
   const isNightActive = themePreference === 'night' || (themePreference === 'system' && osDark);
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const unreadNotifs = notifications.filter((n) => !n.read).length;
+  const unreadNotifs = currentUser.isAuthenticated
+    ? notifications.filter((n) => !n.read).length
+    : 0;
 
   const navigateTo = (view: string) => {
+    setNotifOpen(false);
+    if (view === 'home') {
+      setMobileMenuOpen(false);
+      goToHome();
+      return;
+    }
+    if (view === 'sell') {
+      setMobileMenuOpen(false);
+      if (
+        !requireAuth({
+          type: 'navigate',
+          targetView: 'sell',
+          sellTargetPlace: null,
+          label: 'Publicar ou gerir os seus anúncios em Vender',
+        })
+      ) {
+        return;
+      }
+      setSellTargetPlace(null);
+    }
+    if (view === 'favorites') {
+      setMobileMenuOpen(false);
+      if (
+        !requireAuth({
+          type: 'navigate',
+          targetView: 'favorites',
+          label: 'Aceder aos seus artigos e licitações favoritas',
+        })
+      ) {
+        return;
+      }
+    }
     if (view === 'places') setSelectedPlace(null);
-    if (view === 'sell') setSellTargetPlace(null);
     setCurrentView(view);
     setMobileMenuOpen(false);
   };
@@ -98,14 +147,12 @@ export const Header: React.FC = () => {
         {/* Top Row: Brand, Nav (desktop), Actions */}
         <div className="h-16 flex items-center justify-between gap-2 sm:gap-4">
           {/* Logo */}
-          <button
-            type="button"
+          <BrandLogo
+            variant="horizontal"
+            size="sm"
+            className="shrink-0"
             onClick={() => navigateTo('home')}
-            className="text-left focus:outline-none shrink-0"
-            aria-label="Ir para o início do JamaicaPlace"
-          >
-            <BrandLogo variant="horizontal" size="sm" />
-          </button>
+          />
 
           {/* Desktop Navigation Tabs (Silkscreen Pixel Font) */}
           <nav className="hidden lg:flex items-center gap-1" aria-label="Navegação principal">
@@ -214,7 +261,7 @@ export const Header: React.FC = () => {
               }`}
             >
               <Heart className="w-4 h-4" />
-              {favorites.length > 0 && (
+              {currentUser.isAuthenticated && favorites.length > 0 && (
                 <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#FF7900] text-[#111111] text-[10px] font-bold flex items-center justify-center tabular-nums">
                   {favorites.length}
                 </span>
@@ -225,12 +272,23 @@ export const Header: React.FC = () => {
             <div className="relative" ref={notifRef}>
               <button
                 type="button"
-                onClick={() => setNotifOpen((prev) => !prev)}
+                onClick={() => {
+                  if (!currentUser.isAuthenticated) {
+                    setNotifOpen(false);
+                    setMobileMenuOpen(false);
+                    requireAuth({
+                      type: 'open-notifications',
+                      label: 'Aceder às suas notificações e alertas',
+                    });
+                    return;
+                  }
+                  setNotifOpen((prev) => !prev);
+                }}
                 aria-label="Notificações"
                 className="relative w-9 h-9 rounded-xl border border-theme bg-surface-secondary text-primary hover:border-[#FF7900] flex items-center justify-center transition-colors"
               >
                 <Bell className="w-4 h-4" />
-                {unreadNotifs > 0 && (
+                {currentUser.isAuthenticated && unreadNotifs > 0 && (
                   <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#FF7900] text-[#111111] text-[10px] font-bold flex items-center justify-center tabular-nums">
                     {unreadNotifs}
                   </span>
@@ -238,7 +296,7 @@ export const Header: React.FC = () => {
               </button>
 
               <AnimatePresence>
-                {notifOpen && (
+                {notifOpen && currentUser.isAuthenticated && (
                   <motion.div
                     initial={{ opacity: 0, y: 8, scale: 0.98 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -314,12 +372,20 @@ export const Header: React.FC = () => {
               )}
             </button>
 
-            {/* Account Button */}
+            {/* Account / Auth Button */}
             <button
               type="button"
-              onClick={() => navigateTo('account')}
-              aria-label="Minha Conta"
-              className={`w-9 h-9 rounded-xl border flex items-center justify-center font-sans text-xs font-bold transition-colors ${
+              onClick={() => {
+                if (currentUser.isAuthenticated) {
+                  navigateTo('account');
+                } else {
+                  openAuthModal('register');
+                }
+              }}
+              aria-label={currentUser.isAuthenticated ? 'Minha Conta' : 'Entrar ou Criar Conta'}
+              className={`h-9 rounded-xl border flex items-center justify-center font-sans text-xs font-bold transition-colors ${
+                currentUser.isAuthenticated ? 'w-9' : 'px-2.5 sm:px-3 gap-1.5'
+              } ${
                 currentView === 'account'
                   ? 'bg-[#FF7900] text-[#111111] border-[#FF7900]'
                   : 'bg-surface-secondary border-theme text-primary hover:border-[#FF7900]'
@@ -328,7 +394,10 @@ export const Header: React.FC = () => {
               {currentUser.isAuthenticated && userInitials ? (
                 <span>{userInitials}</span>
               ) : (
-                <User className="w-4 h-4" />
+                <>
+                  <User className="w-4 h-4 text-[#FF7900]" />
+                  <span className="hidden sm:inline">Entrar</span>
+                </>
               )}
             </button>
 
@@ -429,15 +498,22 @@ export const Header: React.FC = () => {
                   className="px-3 py-2.5 rounded-xl bg-surface-secondary border border-theme text-xs font-sans font-semibold text-primary flex items-center justify-center gap-2"
                 >
                   <Heart className="w-4 h-4 text-[#FF7900]" />
-                  Favoritos ({favorites.length})
+                  {currentUser.isAuthenticated ? `Favoritos (${favorites.length})` : 'Favoritos'}
                 </button>
                 <button
                   type="button"
-                  onClick={() => navigateTo('account')}
+                  onClick={() => {
+                    if (currentUser.isAuthenticated) {
+                      navigateTo('account');
+                    } else {
+                      setMobileMenuOpen(false);
+                      openAuthModal('register');
+                    }
+                  }}
                   className="px-3 py-2.5 rounded-xl bg-surface-secondary border border-theme text-xs font-sans font-semibold text-primary flex items-center justify-center gap-2"
                 >
                   <User className="w-4 h-4 text-[#FF7900]" />
-                  Minha Conta
+                  {currentUser.isAuthenticated ? 'Minha Conta' : 'Criar Conta / Entrar'}
                 </button>
               </div>
             </div>

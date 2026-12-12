@@ -11,6 +11,7 @@ export const CartDrawer: React.FC = () => {
     updateCartQuantity,
     removeFromCart,
     setCurrentView,
+    requireAuth,
   } = useApp();
 
   const subtotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
@@ -18,6 +19,14 @@ export const CartDrawer: React.FC = () => {
 
   const handleGoToCheckout = () => {
     setCartDrawerOpen(false);
+    if (
+      !requireAuth({
+        type: 'checkout',
+        label: 'Avançar para o Checkout e finalizar encomenda',
+      })
+    ) {
+      return;
+    }
     setCurrentView('cart');
   };
 

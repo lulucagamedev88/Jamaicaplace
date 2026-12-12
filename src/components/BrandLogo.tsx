@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
+import { useApp } from '../context/AppContext';
 
 interface BrandLogoProps {
   variant?: 'horizontal' | 'vertical';
   size?: 'sm' | 'md' | 'lg';
   className?: string;
+  onClick?: () => void;
 }
 
 const PixelPinFallback: React.FC<{ className?: string }> = ({ className = 'w-8 h-8' }) => (
@@ -31,7 +33,9 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   variant = 'horizontal',
   size = 'md',
   className = '',
+  onClick,
 }) => {
+  const { goToHome } = useApp();
   const [imgError, setImgError] = useState(false);
 
   const iconSizes = {
@@ -46,11 +50,24 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     lg: 'text-xl sm:text-2xl',
   };
 
-  const logoSrc = '/assets/aistudio/imagem_2026-12-08_101834553_352dfea0.png';
+  const logoSrc = '/assets/brand/jamaicaplace-logo.png';
+
+  const handleClick = () => {
+    if (onClick) {
+      onClick();
+      return;
+    }
+    goToHome();
+  };
 
   if (variant === 'vertical') {
     return (
-      <div className={`inline-flex flex-col items-center gap-2 select-none ${className}`}>
+      <button
+        type="button"
+        onClick={handleClick}
+        aria-label="Ir para o início do JamaicaPlace"
+        className={`inline-flex flex-col items-center gap-2 select-none cursor-pointer touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7900] rounded-xl ${className}`}
+      >
         <div
           className={`${iconSizes[size]} rounded-xl overflow-hidden bg-[#1D1618] border border-theme shadow-sm flex items-center justify-center shrink-0`}
         >
@@ -70,12 +87,17 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         >
           JamaicaPlace
         </span>
-      </div>
+      </button>
     );
   }
 
   return (
-    <div className={`inline-flex items-center gap-2.5 select-none ${className}`}>
+    <button
+      type="button"
+      onClick={handleClick}
+      aria-label="Ir para o início do JamaicaPlace"
+      className={`inline-flex items-center gap-2.5 select-none cursor-pointer touch-manipulation text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7900] rounded-xl ${className}`}
+    >
       <div
         className={`${iconSizes[size]} rounded-xl overflow-hidden bg-[#1D1618] border border-theme shadow-sm flex items-center justify-center shrink-0`}
       >
@@ -100,6 +122,6 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           Marketplace de Angola
         </span>
       </div>
-    </div>
+    </button>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { Order } from '../types';
 import {
@@ -22,6 +22,7 @@ export const CartCheckoutView: React.FC = () => {
     createOrder,
     setCurrentView,
     showToast,
+    requireAuth,
   } = useApp();
 
   const defaultAddr = currentUser.addresses.find((a) => a.isDefault) || currentUser.addresses[0];
@@ -56,9 +57,25 @@ export const CartCheckoutView: React.FC = () => {
   const deliveryTotal = sellerGroups.length * 2500;
   const grandTotal = itemsSubtotal + deliveryTotal;
 
+  useEffect(() => {
+    if (!currentUser.isAuthenticated) return;
+    if (!customerName && currentUser.name) setCustomerName(currentUser.name);
+    if (!phone && currentUser.phone) setPhone(currentUser.phone);
+    if (!email && currentUser.email) setEmail(currentUser.email);
+  }, [currentUser.isAuthenticated, currentUser.name, currentUser.phone, currentUser.email, customerName, phone, email]);
+
   const handlePlaceOrder = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+
+    if (
+      !requireAuth({
+        type: 'checkout',
+        label: 'Confirmar e registar encomenda no Checkout',
+      })
+    ) {
+      return;
+    }
 
     const res = createOrder({
       userId: currentUser.id,

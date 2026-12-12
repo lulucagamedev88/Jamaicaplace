@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { ProductCard } from './ProductCard';
 import {
@@ -32,7 +32,12 @@ export const ProductDetailView: React.FC = () => {
     addReview,
     currentUser,
     setCurrentView,
-    showToast,
+    requireAuth,
+    openProductChat,
+    pendingContactProductId,
+    setPendingContactProductId,
+    lastResumedFeedback,
+    clearResumedFeedback,
   } = useApp();
 
   // Always read live product from products state so stock updates immediately
@@ -43,10 +48,28 @@ export const ProductDetailView: React.FC = () => {
 
   const [qty, setQty] = useState(1);
   const [zoomOpen, setZoomOpen] = useState(false);
-  const [contactOpen, setContactOpen] = useState(false);
-  const [contactText, setContactText] = useState('');
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
+
+  useEffect(() => {
+    if (product && pendingContactProductId === product.id) {
+      openProductChat(product);
+      setPendingContactProductId(null);
+    }
+  }, [openProductChat, pendingContactProductId, product, setPendingContactProductId]);
+
+  useEffect(() => {
+    if (
+      product &&
+      lastResumedFeedback?.actionType === 'submit-review' &&
+      lastResumedFeedback.targetId === product.id &&
+      lastResumedFeedback.success
+    ) {
+      setReviewComment('');
+      setReviewRating(5);
+      clearResumedFeedback();
+    }
+  }, [clearResumedFeedback, lastResumedFeedback, product]);
 
   if (!product) {
     return (
@@ -90,14 +113,36 @@ export const ProductDetailView: React.FC = () => {
   const handleBuyNow = () => {
     if (outOfStock) return;
     const res = addToCart(product, qty);
-    if (res.success) {
-      setCurrentView('cart');
+    if (!res.success) return;
+    if (
+      !requireAuth({
+        type: 'checkout',
+        label: `Finalizar compra de "${product.title}"`,
+      })
+    ) {
+      return;
     }
+    setCurrentView('cart');
+  };
+
+  const handleOpenContactSeller = () => {
+    openProductChat(product);
   };
 
   const handleReviewSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!reviewComment.trim()) return;
+    if (
+      !requireAuth({
+        type: 'submit-review',
+        productId: product.id,
+        rating: reviewRating,
+        comment: reviewComment.trim(),
+        label: `Publicar avaliação em "${product.title}"`,
+      })
+    ) {
+      return;
+    }
     addReview({
       productId: product.id,
       userId: currentUser.id,
@@ -107,14 +152,6 @@ export const ProductDetailView: React.FC = () => {
     });
     setReviewComment('');
     setReviewRating(5);
-  };
-
-  const handleContactSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!contactText.trim()) return;
-    setContactText('');
-    setContactOpen(false);
-    showToast(`Mensagem enviada para ${product.sellerName}!`);
   };
 
   const sellerInitials = product.sellerName
@@ -330,7 +367,7 @@ export const ProductDetailView: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setContactOpen(true)}
+                onClick={handleOpenContactSeller}
                 className="h-10 px-4 rounded-xl bg-surface-secondary border border-theme hover:border-[#FF7900] font-sans text-xs font-bold text-primary inline-flex items-center justify-center gap-2 shrink-0 transition-colors"
               >
                 <MessageSquare className="w-4 h-4 text-[#FF7900]" />
@@ -467,53 +504,6 @@ export const ProductDetailView: React.FC = () => {
               alt={product.title}
               className="max-w-full max-h-[85vh] rounded-2xl object-contain"
             />
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Contact Seller Modal */}
-      <AnimatePresence>
-        {contactOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
-          >
-            <motion.form
-              initial={{ scale: 0.96, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.96, opacity: 0 }}
-              onSubmit={handleContactSubmit}
-              className="w-full max-w-md p-5 rounded-2xl bg-surface border border-theme space-y-4 shadow-2xl"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="font-sans text-base font-bold text-primary">
-                  Contactar {product.sellerName}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setContactOpen(false)}
-                  className="text-muted hover:text-primary"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              <textarea
-                rows={4}
-                required
-                value={contactText}
-                onChange={(e) => setContactText(e.target.value)}
-                placeholder={`Olá, tenho uma dúvida sobre "${product.title}"...`}
-                className="w-full p-3 rounded-xl bg-surface-secondary border border-theme font-sans text-sm text-primary placeholder:text-muted focus:outline-none focus:border-[#FF7900]"
-              />
-              <button
-                type="submit"
-                className="btn-accent w-full min-h-[44px] rounded-xl font-sans text-sm"
-              >
-                Enviar Mensagem
-              </button>
-            </motion.form>
           </motion.div>
         )}
       </AnimatePresence>

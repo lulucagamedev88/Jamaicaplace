@@ -196,3 +196,98 @@ export interface PlaceOfMarketInfo {
   active: boolean;
   order: number;
 }
+
+export type AuthMode = 'register' | 'login';
+
+export interface RegisteredAccount {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: 'customer' | 'seller' | 'admin';
+  isSellerActive: boolean;
+  storeName?: string;
+  storeLocation?: string;
+}
+
+export type PendingAuthAction =
+  | {
+      type: 'navigate';
+      targetView: string;
+      label: string;
+      sellTargetPlace?: PlaceSlug | null;
+    }
+  | {
+      type: 'toggle-favorite-product';
+      productId: string;
+      label: string;
+    }
+  | {
+      type: 'toggle-favorite-auction';
+      auctionId: string;
+      label: string;
+    }
+  | {
+      type: 'open-contact-seller';
+      productId: string;
+      label: string;
+    }
+  | {
+      type: 'submit-review';
+      productId: string;
+      rating: number;
+      comment: string;
+      label: string;
+    }
+  | {
+      type: 'place-bid';
+      auctionId: string;
+      amount: number;
+      label: string;
+    }
+  | {
+      type: 'open-chat-widget';
+      label: string;
+    }
+  | {
+      type: 'open-notifications';
+      label: string;
+    }
+  | {
+      type: 'checkout';
+      label: string;
+    };
+
+export interface ResumedAuthFeedback {
+  actionType: PendingAuthAction['type'];
+  targetId?: string;
+  success: boolean;
+  message: string;
+  timestamp: number;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface ChatConversation {
+  id: string;
+  productId: string;
+  productTitle: string;
+  productPrice: number;
+  productImage: string;
+  buyerId: string;
+  buyerName: string;
+  sellerId: string;
+  sellerName: string;
+  lastMessageText: string;
+  lastMessageAt: string;
+  unreadForBuyer: number;
+  unreadForSeller: number;
+  messages: ChatMessage[];
+}

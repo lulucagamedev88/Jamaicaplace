@@ -26,7 +26,7 @@ O **Jamaicaplace** é um marketplace multi-vendedor pensado para o mercado angol
 - **Frontend**: React 19, TypeScript, Vite 8, Tailwind CSS v4
 - **Animações e Ícones**: Motion (`motion/react`), Lucide React
 - **Tipografia**: `DM Sans` (UI e conteúdos) + `Silkscreen` (marca e navegação principal)
-- **Mobile Nativo**: Capacitor 8 (`@capacitor/android`, `SplashScreen`, `StatusBar`, `Keyboard`)
+- **Mobile Nativo**: Capacitor 7 (`@capacitor/android`, `SplashScreen`, `StatusBar`, `Keyboard`)
 - **Preparação Cloud & Segurança** *(para publicação futura)*: Blueprint Firestore (`firebase-blueprint.json`), `firestore.rules`, `storage.rules`, testes de regras (`firestore.rules.test.ts`), modelo Cloud Functions v2 (`functions/src/index.ts`) e guia de infraestrutura (`docs/PRODUCTION_INFRASTRUCTURE.md`).
 
 ---
@@ -74,9 +74,9 @@ Como o ambiente cloud de origem não inclui o Android SDK/JDK, gere o APK localm
 
 1. Abra o projeto Android:
    ```bash
-   npx cap open android
+   npm run cap:android
    ```
-   *(ou abra manualmente a pasta `android/` no Android Studio)*
+   *(ou `npx cap open android` / abrir manualmente a pasta `android/` no Android Studio)*
 2. Aguarde a sincronização do Gradle no Android Studio.
 3. Para gerar o **Debug APK** via terminal:
    ```bash
@@ -93,25 +93,46 @@ Como o ambiente cloud de origem não inclui o Android SDK/JDK, gere o APK localm
 
 ---
 
+## Variáveis de Ambiente (`.env.example`)
+
+- **Modo DEMO Atual**: Funciona sem qualquer variável obrigatória preenchida.
+- **Cliente Web (`VITE_*`)**: `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, `VITE_FIREBASE_FIRESTORE_DATABASE_ID` e `VITE_FIREBASE_APPCHECK_RECAPTCHA_KEY` destinam-se exclusivamente à configuração pública do cliente Firebase quando a integração cloud for ativada.
+- **Servidor / Cloud Functions (nunca prefixar com `VITE_`)**: `APP_URL`, `PAYMENT_WEBHOOK_SECRET`, `MULTICAIXA_MERCHANT_ID`, `UNITEL_MONEY_CLIENT_SECRET` e `BACKUP_EXPORT_BUCKET` devem permanecer apenas em segredos de servidor / Secret Manager.
+
+---
+
+## CI/CD e Qualidade (GitHub Actions)
+
+- O repositório inclui o workflow `.github/workflows/android.yml` para build web (`bun run build`), sincronização Capacitor e geração de Debug APK.
+- Verificações recomendadas em pipeline (sem necessidade de credenciais externas):
+  ```bash
+  npm ci
+  npm run lint              # Verificação estrita TypeScript (tsc --noEmit)
+  npm run build             # Build de produção Vite com code-splitting
+  npx eslint firestore.rules # Validação das regras de segurança Firestore
+  ```
+
+---
+
 ## Estrutura do Repositório
 
 ```text
 jamaicaplace/
-├── android/                  # Projeto Android Studio (Capacitor)
+├── android/                  # Projeto Android Studio (Capacitor 7)
 ├── docs/
 │   ├── business/             # Pitch de negócio e Guia do Gestor
 │   └── PRODUCTION_INFRASTRUCTURE.md
 ├── functions/                # Modelo de Cloud Functions v2 (produção futura)
-├── public/assets/aistudio/   # Logótipo oficial pixel-pin
+├── public/assets/brand/      # Logótipo oficial pixel-pin
 ├── src/
 │   ├── assets/images/        # Imagens locais do marketplace
-│   ├── components/           # Componentes e páginas React
+│   ├── components/           # Páginas e componentes React (incl. ErrorBoundary)
 │   ├── context/              # Estado global e lógica DEMO MODE (AppContext)
 │   ├── data/                 # Dados iniciais do marketplace (seedData)
 │   ├── App.tsx
 │   ├── index.css
 │   └── types.ts
-├── capacitor.config.ts
+├── capacitor.config.json
 ├── eslint.config.mjs
 ├── firebase-blueprint.json
 ├── firestore.rules

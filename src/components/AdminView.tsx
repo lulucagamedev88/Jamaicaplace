@@ -15,6 +15,8 @@ import {
   Ban,
 } from 'lucide-react';
 
+type AdminTab = 'overview' | 'places' | 'products' | 'auctions' | 'orders';
+
 export const AdminView: React.FC = () => {
   const {
     userRole,
@@ -32,9 +34,8 @@ export const AdminView: React.FC = () => {
     setSelectedAuctionId,
   } = useApp();
 
-  const [tab, setTab] = useState<'overview' | 'places' | 'products' | 'auctions' | 'orders'>(
-    'overview'
-  );
+  const [tab, setTab] = useState<AdminTab>('overview');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // New Place Form
   const [newPlaceName, setNewPlaceName] = useState('');
@@ -110,17 +111,19 @@ export const AdminView: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {[
-              { id: 'overview', label: 'Resumo' },
-              { id: 'places', label: `Places (${places.length})` },
-              { id: 'products', label: `Produtos (${products.length})` },
-              { id: 'auctions', label: `Quem Dá Mais? (${auctions.length})` },
-              { id: 'orders', label: `Pedidos (${orders.length})` },
-            ].map((t) => (
+            {(
+              [
+                { id: 'overview', label: 'Resumo' },
+                { id: 'places', label: `Places (${places.length})` },
+                { id: 'products', label: `Produtos (${products.length})` },
+                { id: 'auctions', label: `Quem Dá Mais? (${auctions.length})` },
+                { id: 'orders', label: `Pedidos (${orders.length})` },
+              ] as { id: AdminTab; label: string }[]
+            ).map((t) => (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTab(t.id as any)}
+                onClick={() => setTab(t.id)}
                 className={`px-3.5 py-2 rounded-xl font-sans text-xs font-bold border transition-colors ${
                   tab === t.id
                     ? 'bg-[#FF7900] text-[#111111] border-[#FF7900]'
@@ -273,14 +276,37 @@ export const AdminView: React.FC = () => {
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => deleteProduct(prod.id)}
-                  className="h-9 px-3.5 rounded-xl bg-red-500/10 border border-red-500/30 font-sans text-xs font-bold text-red-400 inline-flex items-center gap-1.5 self-start sm:self-center"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Remover
-                </button>
+                {confirmDeleteId === prod.id ? (
+                  <div className="flex items-center gap-2 self-start sm:self-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        deleteProduct(prod.id);
+                        setConfirmDeleteId(null);
+                      }}
+                      className="h-9 px-3.5 rounded-xl bg-red-600 font-sans text-xs font-bold text-white inline-flex items-center gap-1.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Confirmar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="h-9 px-3 rounded-xl bg-surface-secondary border border-theme font-sans text-xs font-bold text-primary"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(prod.id)}
+                    className="h-9 px-3.5 rounded-xl bg-red-500/10 border border-red-500/30 font-sans text-xs font-bold text-red-400 inline-flex items-center gap-1.5 self-start sm:self-center"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Remover
+                  </button>
+                )}
               </div>
             ))}
           </div>
