@@ -52,8 +52,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 
   const logoSrc = '/assets/brand/jamaicaplace-logo.png';
 
-  const handleClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    event.preventDefault();
+  const handleClick = () => {
     if (onClick) {
       onClick();
       return;
