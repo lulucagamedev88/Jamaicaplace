@@ -52,7 +52,8 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 
   const logoSrc = '/assets/brand/jamaicaplace-logo.png';
 
-  const handleClick = () => {
+  const handleClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
     if (onClick) {
       onClick();
       return;
@@ -62,8 +63,8 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 
   if (variant === 'vertical') {
     return (
-      <button
-        type="button"
+      <a
+        href="/"
         onClick={handleClick}
         aria-label="Ir para o início do JamaicaPlace"
         className={`inline-flex flex-col items-center gap-2 select-none cursor-pointer touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7900] rounded-xl ${className}`}
@@ -87,13 +88,13 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         >
           JamaicaPlace
         </span>
-      </button>
+      </a>
     );
   }
 
   return (
-    <button
-      type="button"
+    <a
+      href="/"
       onClick={handleClick}
       aria-label="Ir para o início do JamaicaPlace"
       className={`inline-flex items-center gap-2.5 select-none cursor-pointer touch-manipulation text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7900] rounded-xl ${className}`}
@@ -122,6 +123,6 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           Marketplace de Angola
         </span>
       </div>
-    </button>
+    </a>
   );
 };
