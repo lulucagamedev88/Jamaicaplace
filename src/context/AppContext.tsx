@@ -740,7 +740,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateUserProfile = (updates: Partial<UserProfile>) => {
     setCurrentUser((prev) => ({ ...prev, ...updates }));
-    showToast('Perfil atualizado!');
+    if (supabase && currentUser.isAuthenticated) {
+      const profileUpdates: { display_name?: string; phone?: string | null; avatar_url?: string | null } = {};
+      if (typeof updates.name === 'string') profileUpdates.display_name = updates.name.trim();
+      if (typeof updates.phone === 'string') profileUpdates.phone = updates.phone.trim() || null;
+      if (typeof updates.avatar === 'string') profileUpdates.avatar_url = updates.avatar || null;
+      void supabase.from('profiles').update(profileUpdates).eq('id', currentUser.id)
+        .then(({ error }) => { if (error) showToast(`Não foi possível guardar o perfil: ${error.message}`); else showToast('Perfil atualizado!'); });
+    } else {
+      showToast('Perfil atualizado nesta sessão. Inicia sessão para guardar na conta.');
+    }
   };
 
   const signUp = async (name: string, email: string, password: string) => {
