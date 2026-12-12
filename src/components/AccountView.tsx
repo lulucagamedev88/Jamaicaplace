@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   User,
@@ -31,6 +31,12 @@ export const AccountView: React.FC = () => {
   const [password, setPassword] = useState('');
   const [authMessage, setAuthMessage] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+
+  useEffect(() => {
+    setName(currentUser.name);
+    setPhone(currentUser.phone);
+    setEmail(currentUser.email);
+  }, [currentUser.name, currentUser.phone, currentUser.email]);
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
