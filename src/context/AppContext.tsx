@@ -221,37 +221,56 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ];
   });
 
-  const [currentUser, setCurrentUser] = useState<UserProfile>(() => {
-    const saved = localStorage.getItem('jam_current_user_v2');
-    return saved
-      ? JSON.parse(saved)
-      : {
-          id: 'user-1',
-          name: 'Manuel Domingos',
-          email: 'manuel.domingos@gmail.com',
-          phone: '+244 923 456 789',
-          role: 'customer',
-          isAuthenticated: true,
-          isSellerActive: true,
-          storeName: 'KambaTech Store',
-          storeLocation: 'Luanda, Viana',
-          avatar: '',
-          themePreference: 'system',
-          addresses: [
-            {
-              id: 'addr-1',
-              street: 'Rua Major Kanhangulo 142',
-              city: 'Luanda',
-              province: 'Luanda',
-              isDefault: true,
-            },
-          ],
-          favorites: ['prod-1', 'prod-3'],
-          favoriteAuctions: ['auc-1'],
-        };
-  });
+  const guestUser: UserProfile = {
+    id: '',
+    name: 'Visitante',
+    email: '',
+    phone: '',
+    role: 'customer',
+    isAuthenticated: false,
+    isSellerActive: false,
+    avatar: '',
+    themePreference: 'system',
+    addresses: [],
+    favorites: [],
+    favoriteAuctions: [],
+  };
+  const [currentUser, setCurrentUser] = useState<UserProfile>(guestUser);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [userRole, setUserRoleState] = useState<'customer' | 'seller' | 'admin'>('customer');
 
-  const [userRole, setUserRoleState] = useState<'customer' | 'seller' | 'admin'>(currentUser.role || 'customer');
+  const applySupabaseUser = useCallback(async (authUser: { id: string; email?: string; user_metadata?: Record<string, any> } | null) => {
+    if (!authUser) {
+      setCurrentUser(guestUser);
+      setUserRoleState('customer');
+      setAuthLoading(false);
+      return;
+    }
+    let profile: any = null;
+    if (supabase) {
+      const { data } = await supabase
+        .from('profiles')
+        .select('display_name, phone, avatar_url, role')
+        .eq('id', authUser.id)
+        .maybeSingle();
+      profile = data;
+    }
+    const role = (profile?.role || 'customer') as 'customer' | 'seller' | 'admin';
+    setCurrentUser((prev) => ({
+      ...guestUser,
+      id: authUser.id,
+      name: profile?.display_name || authUser.user_metadata?.full_name || authUser.email?.split('@')[0] || 'Utilizador',
+      email: authUser.email || '',
+      phone: profile?.phone || '',
+      avatar: profile?.avatar_url || '',
+      role,
+      isAuthenticated: true,
+      isSellerActive: role === 'seller' || role === 'admin',
+      themePreference: prev.themePreference || 'system',
+    }));
+    setUserRoleState(role);
+    setAuthLoading(false);
+  }, []);
   const [themePreference, setThemePreferenceState] = useState<ThemePreference>(() => {
     const savedGuestTheme = localStorage.getItem('jam_theme_pref') as ThemePreference | null;
     return currentUser.isAuthenticated ? currentUser.themePreference : savedGuestTheme || 'system';
@@ -261,6 +280,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setUserRoleState(role);
     setCurrentUser((prev) => ({ ...prev, role }));
   };
+
+  useEffect(() => {
+    if (!supabase) {
+      setAuthLoading(false);
+      return;
+    }
+    let mounted = true;
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!mounted) return;
+      if (error) {
+        setAuthLoading(false);
+        return;
+      }
+      void applySupabaseUser(data.session?.user ?? null);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) void applySupabaseUser(session?.user ?? null);
+    });
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [applySupabaseUser]);
 
   // Theme Sync (with OS media listener when 'system')
   useEffect(() => {
@@ -305,7 +347,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => { localStorage.setItem('jam_orders_v2', JSON.stringify(orders)); }, [orders]);
   useEffect(() => { localStorage.setItem('jam_reviews_v2', JSON.stringify(reviews)); }, [reviews]);
   useEffect(() => { localStorage.setItem('jam_notifications_v2', JSON.stringify(notifications)); }, [notifications]);
-  useEffect(() => { localStorage.setItem('jam_current_user_v2', JSON.stringify(currentUser)); }, [currentUser]);
+  // Authentication is owned by Supabase; never persist demo credentials or a fake signed-in user locally.\n  useEffect(() => { if (!currentUser.isAuthenticated) localStorage.removeItem('jam_current_user_v2'); }, [currentUser.isAuthenticated]);
 
   // Auction lifecycle checker (scheduled -> active, active -> ended, payment deadline -> payment_expired)
   useEffect(() => {
@@ -698,18 +740,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Perfil atualizado!');
   };
 
-  const loginAsDemoUser = (name: string, email: string) => {
-    setCurrentUser((prev) => ({
-      ...prev,
-      name,
-      email,
-      isAuthenticated: true,
-    }));
-    showToast(`Sessão iniciada como ${name}`);
+  const signUp = async (name: string, email: string, password: string) => {
+    if (!supabase) return { success: false, message: 'A ligação ao Supabase ainda não está configurada.' };
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim().toLowerCase(),
+      password,
+      options: {
+        data: { full_name: name.trim() },
+        emailRedirectTo: window.location.origin,
+      },
+    });
+    if (error) return { success: false, message: error.message };
+    if (data.session?.user) await applySupabaseUser(data.session.user);
+    return {
+      success: true,
+      message: data.session ? 'Conta criada e sessão iniciada.' : 'Conta criada. Verifica o teu email para confirmares o registo antes de iniciares sessão.',
+    };
   };
 
-  const logoutUser = () => {
-    setCurrentUser((prev) => ({ ...prev, isAuthenticated: false }));
+  const signIn = async (email: string, password: string) => {
+    if (!supabase) return { success: false, message: 'A ligação ao Supabase ainda não está configurada.' };
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
+    if (error) return { success: false, message: error.message };
+    await applySupabaseUser(data.user);
+    return { success: true, message: 'Sessão iniciada com sucesso.' };
+  };
+
+  const logoutUser = async () => {
+    if (supabase) {
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        showToast(error.message);
+        return;
+      }
+    }
+    setCurrentUser(guestUser);
     setUserRoleState('customer');
     showToast('Sessão terminada.');
   };
