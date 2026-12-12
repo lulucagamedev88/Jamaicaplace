@@ -10,6 +10,7 @@ dist-ssr/
 coverage/
 *.local
 .vite/
+.wrangler/
 
 # Environment & Secrets
 .env

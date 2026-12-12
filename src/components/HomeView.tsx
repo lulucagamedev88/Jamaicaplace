@@ -12,9 +12,7 @@ export const HomeView: React.FC = () => {
     places,
     products,
     auctions,
-    currentUser,
     requireAuth,
-    openAuthModal,
   } = useApp();
 
   const activePlacesCount = places.filter((p) => p.active).length;
@@ -176,30 +174,6 @@ export const HomeView: React.FC = () => {
               </motion.div>
             );
           })}
-        </section>
-
-        {/* Quick secondary shortcuts */}
-        <section className="flex flex-wrap items-center justify-center gap-3 pt-2">
-          <button
-            type="button"
-            onClick={() => setCurrentView('explore')}
-            className="px-4 py-2.5 rounded-xl bg-surface-secondary border border-theme hover:border-[#FF7900] font-sans text-xs sm:text-sm font-semibold text-primary transition-colors"
-          >
-            Ver todos os produtos ({products.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (currentUser.isAuthenticated) {
-                setCurrentView('account');
-              } else {
-                openAuthModal('register');
-              }
-            }}
-            className="px-4 py-2.5 rounded-xl bg-surface-secondary border border-theme hover:border-[#FF7900] font-sans text-xs sm:text-sm font-semibold text-primary transition-colors"
-          >
-            {currentUser.isAuthenticated ? 'Minha Conta & Encomendas' : 'Criar Conta ou Entrar'}
-          </button>
         </section>
       </div>
     </div>
