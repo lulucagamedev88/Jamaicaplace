@@ -51,14 +51,36 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   };
 
   const logoSrc = '/assets/brand/jamaicaplace-logo.png';
+  const logoWebpSrc = '/assets/brand/jamaicaplace-logo-160.webp';
+  const pixelDim = size === 'sm' ? 36 : size === 'md' ? 44 : 64;
 
-  const handleClick = () => {
+  const handleClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
     if (onClick) {
       onClick();
       return;
     }
     goToHome();
   };
+
+  const renderLogoMedia = () =>
+    !imgError ? (
+      <picture className="w-full h-full block">
+        <source srcSet={logoWebpSrc} type="image/webp" />
+        <img
+          src={logoSrc}
+          alt="Logótipo JamaicaPlace"
+          width={pixelDim}
+          height={pixelDim}
+          loading="eager"
+          decoding="async"
+          onError={() => setImgError(true)}
+          className="w-full h-full object-cover object-center"
+        />
+      </picture>
+    ) : (
+      <PixelPinFallback className="w-full h-full" />
+    );
 
   if (variant === 'vertical') {
     return (
@@ -71,16 +93,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         <div
           className={`${iconSizes[size]} rounded-xl overflow-hidden bg-[#1D1618] border border-theme shadow-sm flex items-center justify-center shrink-0`}
         >
-          {!imgError ? (
-            <img
-              src={logoSrc}
-              alt="Logótipo JamaicaPlace"
-              onError={() => setImgError(true)}
-              className="w-full h-full object-cover object-center"
-            />
-          ) : (
-            <PixelPinFallback className="w-full h-full" />
-          )}
+          {renderLogoMedia()}
         </div>
         <span
           className={`brand-pixel-text font-pixel font-bold tracking-tight text-primary ${textSizes[size]}`}
@@ -101,16 +114,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       <div
         className={`${iconSizes[size]} rounded-xl overflow-hidden bg-[#1D1618] border border-theme shadow-sm flex items-center justify-center shrink-0`}
       >
-        {!imgError ? (
-          <img
-            src={logoSrc}
-            alt="Logótipo JamaicaPlace"
-            onError={() => setImgError(true)}
-            className="w-full h-full object-cover object-center"
-          />
-        ) : (
-          <PixelPinFallback className="w-full h-full" />
-        )}
+        {renderLogoMedia()}
       </div>
       <div className="flex flex-col leading-none">
         <span

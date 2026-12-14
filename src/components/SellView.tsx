@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { OrderStatus, Product, ProductCondition } from '../types';
+import { OptimizedImage } from './OptimizedImage';
+import { compressUploadedImage } from '../utils/imageCompression';
 import {
   Store,
   PlusCircle,
@@ -15,7 +17,7 @@ import {
   CheckCircle2,
   MessageSquare,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 
 type SellTab = 'places' | 'publish' | 'my-products' | 'orders';
 const MAX_UPLOAD_SIZE_BYTES = 2 * 1024 * 1024;
@@ -113,7 +115,7 @@ export const SellView: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -125,16 +127,21 @@ export const SellView: React.FC = () => {
       showToast('A imagem excede 2 MB. Escolha uma imagem mais leve.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setImageUrl(reader.result);
-      }
-    };
-    reader.onerror = () => {
-      showToast('Não foi possível ler a imagem selecionada.');
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressUploadedImage(file, 960, 0.8);
+      setImageUrl(compressed);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setImageUrl(reader.result);
+        }
+      };
+      reader.onerror = () => {
+        showToast('Não foi possível ler a imagem selecionada.');
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handlePublish = (e: React.FormEvent) => {
@@ -290,7 +297,7 @@ export const SellView: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {activePlaces.map((place, idx) => (
-                <motion.div
+                <m.div
                   key={place.slug}
                   initial={{ opacity: 0, y: 14 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -299,9 +306,10 @@ export const SellView: React.FC = () => {
                   onClick={() => handleChooseSellPlace(place.slug)}
                   className="group relative cursor-pointer rounded-2xl overflow-hidden border border-theme hover:border-[#FF7900] min-h-[240px] flex flex-col justify-end"
                 >
-                  <img
+                  <OptimizedImage
                     src={place.bannerImage}
                     alt={place.name}
+                    sizes="(max-width: 639px) 92vw, (max-width: 1023px) 46vw, 400px"
                     className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black via-black/65 to-black/15" />
@@ -317,7 +325,7 @@ export const SellView: React.FC = () => {
                       <ArrowRight className="w-3.5 h-3.5" />
                     </span>
                   </div>
-                </motion.div>
+                </m.div>
               ))}
             </div>
           </section>
@@ -561,9 +569,12 @@ export const SellView: React.FC = () => {
                     Fotografia do Produto
                   </label>
                   <div className="flex flex-wrap items-center gap-3">
-                    <img
+                    <OptimizedImage
                       src={imageUrl}
                       alt="Pré-visualização"
+                      width={80}
+                      height={80}
+                      sizes="80px"
                       className="w-20 h-20 rounded-xl object-cover border border-theme"
                     />
                     <label className="cursor-pointer h-10 px-4 rounded-xl bg-surface-secondary border border-theme hover:border-[#FF7900] font-sans text-xs font-bold text-primary inline-flex items-center gap-2">
@@ -631,9 +642,12 @@ export const SellView: React.FC = () => {
                     className="p-4 rounded-2xl bg-surface border border-theme flex flex-col justify-between gap-4"
                   >
                     <div className="flex gap-3">
-                      <img
+                      <OptimizedImage
                         src={prod.images[0]}
                         alt={prod.title}
+                        width={80}
+                        height={80}
+                        sizes="80px"
                         className="w-20 h-20 rounded-xl object-cover shrink-0"
                       />
                       <div className="min-w-0">
@@ -791,13 +805,13 @@ export const SellView: React.FC = () => {
       {/* Edit Product Modal */}
       <AnimatePresence>
         {editingProduct && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
           >
-            <motion.form
+            <m.form
               initial={{ scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
@@ -866,8 +880,8 @@ export const SellView: React.FC = () => {
               >
                 Guardar Alterações
               </button>
-            </motion.form>
-          </motion.div>
+            </m.form>
+          </m.div>
         )}
       </AnimatePresence>
     </div>

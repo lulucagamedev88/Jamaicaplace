@@ -1,7 +1,9 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { ProductCard } from './ProductCard';
-import { motion } from 'motion/react';
+import { OptimizedImage } from './OptimizedImage';
+import { useNetworkProfile } from '../utils/network';
+import { m } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -25,8 +27,12 @@ export const PlacesView: React.FC = () => {
     setSearchQuery,
   } = useApp();
 
+  const { isSaveDataOrSlow } = useNetworkProfile();
+  const pageSize = isSaveDataOrSlow ? 6 : 12;
+
   const [inPlaceSearch, setInPlaceSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Todas');
+  const [visibleCount, setVisibleCount] = useState<number>(pageSize);
 
   const activePlaces = useMemo(
     () => places.filter((p) => p.active).sort((a, b) => a.order - b.order),
@@ -55,6 +61,16 @@ export const PlacesView: React.FC = () => {
       return true;
     });
   }, [currentPlaceInfo, products, selectedCategory, inPlaceSearch]);
+
+  useEffect(() => {
+    setVisibleCount(pageSize);
+  }, [currentPlaceInfo?.slug, selectedCategory, inPlaceSearch, pageSize]);
+
+  const visiblePlaceProducts = useMemo(
+    () => placeProducts.slice(0, visibleCount),
+    [placeProducts, visibleCount]
+  );
+  const hasMorePlaceProducts = visibleCount < placeProducts.length;
 
   const placeSellers = useMemo(() => {
     if (!currentPlaceInfo) return [];
@@ -113,7 +129,7 @@ export const PlacesView: React.FC = () => {
             {activePlaces.map((place, index) => {
               const count = products.filter((p) => p.placeSlug === place.slug).length;
               return (
-                <motion.article
+                <m.article
                   key={place.slug}
                   initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -123,10 +139,10 @@ export const PlacesView: React.FC = () => {
                   className="group relative cursor-pointer rounded-2xl overflow-hidden border border-theme hover:border-[#FF7900] min-h-[270px] sm:min-h-[310px] flex flex-col justify-end shadow-md transition-colors"
                 >
                   {/* Full color sharp photo — ZERO white overlay */}
-                  <img
+                  <OptimizedImage
                     src={place.bannerImage}
                     alt={place.name}
-                    loading="lazy"
+                    sizes="(max-width: 639px) 92vw, (max-width: 1023px) 46vw, 32vw"
                     className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
 
@@ -156,7 +172,7 @@ export const PlacesView: React.FC = () => {
                       </span>
                     </div>
                   </div>
-                </motion.article>
+                </m.article>
               );
             })}
           </div>
@@ -170,9 +186,11 @@ export const PlacesView: React.FC = () => {
     <div className="bg-app text-primary pb-14">
       {/* Compact Vivid Place Banner */}
       <section className="relative min-h-[210px] sm:min-h-[250px] flex items-end overflow-hidden border-b border-theme">
-        <img
+        <OptimizedImage
           src={currentPlaceInfo.bannerImage}
           alt={currentPlaceInfo.name}
+          priority="hero"
+          sizes="100vw"
           className="absolute inset-0 w-full h-full object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black via-black/70 to-black/25" />
@@ -333,15 +351,28 @@ export const PlacesView: React.FC = () => {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
-              {placeProducts.map((product, idx) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  index={idx}
-                  showPlaceBadge={false}
-                />
-              ))}
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+                {visiblePlaceProducts.map((product, idx) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    index={idx}
+                    showPlaceBadge={false}
+                  />
+                ))}
+              </div>
+              {hasMorePlaceProducts && (
+                <div className="flex justify-center pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((prev) => prev + pageSize)}
+                    className="px-6 py-2.5 rounded-xl bg-surface-secondary border border-theme hover:border-[#FF7900] font-sans text-xs sm:text-sm font-bold text-primary transition-colors tabular-nums"
+                  >
+                    Carregar mais produtos ({placeProducts.length - visiblePlaceProducts.length} restantes)
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </section>

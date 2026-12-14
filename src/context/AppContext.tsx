@@ -543,7 +543,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Auction lifecycle checker (scheduled -> active, active -> ended, payment deadline -> payment_expired)
   useEffect(() => {
-    const timer = setInterval(() => {
+    const checkAuctions = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
       const now = new Date();
       setAuctions((prevAuctions) => {
         let changed = false;
@@ -592,10 +595,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
         return changed ? next : prevAuctions;
       });
-    }, 1000);
+    };
 
-    return () => clearInterval(timer);
-  }, []);
+    const intervalMs = currentView === 'auctions' ? 1000 : 5000;
+    const timer = setInterval(checkAuctions, intervalMs);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkAuctions();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [currentView]);
 
   const addToCart = (product: Product, quantity: number = 1) => {
     if (product.stock <= 0) {

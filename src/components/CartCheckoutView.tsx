@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { Order } from '../types';
+import { OptimizedImage } from './OptimizedImage';
 import {
   ShoppingBag,
   Trash2,
@@ -223,9 +224,12 @@ export const CartCheckoutView: React.FC = () => {
                     </div>
                     {group.items.map((item) => (
                       <div key={item.product.id} className="flex items-center gap-3 py-1">
-                        <img
+                        <OptimizedImage
                           src={item.product.images[0]}
                           alt={item.product.title}
+                          width={64}
+                          height={64}
+                          sizes="64px"
                           className="w-16 h-16 rounded-xl object-cover shrink-0"
                         />
                         <div className="flex-1 min-w-0">

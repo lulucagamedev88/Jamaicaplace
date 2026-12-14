@@ -1,7 +1,8 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
 import { BrandLogo } from './BrandLogo';
-import { motion } from 'motion/react';
+import { OptimizedImage } from './OptimizedImage';
+import { m } from 'motion/react';
 import { ShoppingBag, Store, Gavel, ArrowRight, Sparkles } from 'lucide-react';
 
 export const HomeView: React.FC = () => {
@@ -79,7 +80,7 @@ export const HomeView: React.FC = () => {
     <div className="bg-app text-primary min-h-[calc(100vh-4rem)] py-8 sm:py-12 px-4 sm:px-6">
       <div className="max-w-7xl mx-auto space-y-8 sm:space-y-12">
         {/* Portal Intro */}
-        <motion.section
+        <m.section
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3 }}
@@ -101,7 +102,7 @@ export const HomeView: React.FC = () => {
           <p className="font-sans text-sm sm:text-base text-secondary leading-relaxed">
             Escolhe uma das três portas principais para explorar os Places of Market, abrir a tua loja ou licitar no Quem Dá Mais?.
           </p>
-        </motion.section>
+        </m.section>
 
         {/* Three Main Entry Doors */}
         <section
@@ -111,7 +112,7 @@ export const HomeView: React.FC = () => {
           {doors.map((door, idx) => {
             const Icon = door.icon;
             return (
-              <motion.div
+              <m.div
                 key={door.id}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -130,9 +131,11 @@ export const HomeView: React.FC = () => {
                 className="group relative cursor-pointer rounded-3xl overflow-hidden border border-theme hover:border-[#FF7900] min-h-[340px] sm:min-h-[420px] flex flex-col justify-end shadow-lg transition-colors focus:outline-none focus:ring-2 focus:ring-[#FF7900]"
               >
                 {/* Vivid Full-Color Cover Photo — Zero white fade */}
-                <img
+                <OptimizedImage
                   src={door.image}
                   alt={door.title}
+                  priority={idx === 0 ? 'hero' : 'normal'}
+                  sizes="(max-width: 1023px) 92vw, 32vw"
                   className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                 />
 
@@ -171,7 +174,7 @@ export const HomeView: React.FC = () => {
                     </span>
                   </div>
                 </div>
-              </motion.div>
+              </m.div>
             );
           })}
         </section>

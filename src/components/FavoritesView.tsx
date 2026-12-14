@@ -1,6 +1,7 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
 import { ProductCard } from './ProductCard';
+import { OptimizedImage } from './OptimizedImage';
 import { Heart, Gavel, ArrowRight, ShoppingBag } from 'lucide-react';
 
 export const FavoritesView: React.FC = () => {
@@ -125,9 +126,12 @@ export const FavoritesView: React.FC = () => {
                   className="p-4 rounded-2xl bg-surface border border-theme flex flex-col justify-between gap-4"
                 >
                   <div className="flex gap-3">
-                    <img
+                    <OptimizedImage
                       src={auc.images[0]}
                       alt={auc.title}
+                      width={80}
+                      height={80}
+                      sizes="80px"
                       className="w-20 h-20 rounded-xl object-cover shrink-0"
                     />
                     <div className="min-w-0 flex-1">

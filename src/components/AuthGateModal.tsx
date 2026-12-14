@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import {
   X,
   UserPlus,
@@ -66,7 +66,7 @@ export const AuthGateModal: React.FC = () => {
   return (
     <AnimatePresence>
       {authModalOpen && (
-        <motion.div
+        <m.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -75,7 +75,7 @@ export const AuthGateModal: React.FC = () => {
           aria-modal="true"
           aria-labelledby="auth-gate-title"
         >
-          <motion.div
+          <m.div
             initial={{ y: 24, opacity: 0, scale: 0.98 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 24, opacity: 0, scale: 0.98 }}
@@ -275,8 +275,8 @@ export const AuthGateModal: React.FC = () => {
                 </div>
               </div>
             </div>
-          </motion.div>
-        </motion.div>
+          </m.div>
+        </m.div>
       )}
     </AnimatePresence>
   );

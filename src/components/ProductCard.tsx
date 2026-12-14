@@ -1,8 +1,9 @@
 import React from 'react';
 import { Product } from '../types';
 import { useApp } from '../context/AppContext';
+import { OptimizedImage } from './OptimizedImage';
 import { Heart, ShoppingCart, ShieldCheck, MapPin, Package } from 'lucide-react';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 
 interface ProductCardProps {
   product: Product;
@@ -10,7 +11,7 @@ interface ProductCardProps {
   showPlaceBadge?: boolean;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({
+export const ProductCard: React.FC<ProductCardProps> = React.memo(({
   product,
   index = 0,
   showPlaceBadge = true,
@@ -50,10 +51,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       : 0;
 
   return (
-    <motion.article
+    <m.article
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, delay: Math.min(index * 0.04, 0.25) }}
+      transition={{ duration: 0.25, delay: Math.min(index * 0.04, 0.2) }}
       whileHover={{ y: -3 }}
       onClick={openDetail}
       className="group cursor-pointer rounded-2xl bg-surface border border-theme overflow-hidden flex flex-col justify-between transition-colors hover:border-[#FF7900]/70"
@@ -61,10 +62,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       {/* Image Section */}
       <div className="relative aspect-[4/3] w-full bg-surface-secondary overflow-hidden">
         {product.images[0] ? (
-          <img
+          <OptimizedImage
             src={product.images[0]}
             alt={product.title}
-            loading="lazy"
+            sizes="(max-width: 639px) 92vw, (max-width: 1023px) 46vw, 300px"
+            fallbackIcon={<Package className="w-10 h-10" />}
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
         ) : (
@@ -93,7 +95,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             )}
           </div>
 
-          <motion.button
+          <m.button
             type="button"
             whileTap={{ scale: 0.85 }}
             onClick={handleToggleFav}
@@ -105,7 +107,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             }`}
           >
             <Heart className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`} />
-          </motion.button>
+          </m.button>
         </div>
 
         {outOfStock && (
@@ -169,6 +171,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </button>
         </div>
       </div>
-    </motion.article>
+    </m.article>
   );
-};
+});

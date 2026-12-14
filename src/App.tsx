@@ -1,50 +1,56 @@
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { AppProvider, useApp } from './context/AppContext';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
-import { CartDrawer } from './components/CartDrawer';
 import { HomeView } from './components/HomeView';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { AuthGateModal } from './components/AuthGateModal';
 import { ChatPopup } from './components/ChatPopup';
-import { motion, AnimatePresence, MotionConfig } from 'motion/react';
-import { CheckCircle2 } from 'lucide-react';
+import { useNetworkProfile } from './utils/network';
+import { LazyMotion, domAnimation, m, AnimatePresence, MotionConfig } from 'motion/react';
+import { CheckCircle2, WifiOff } from 'lucide-react';
+
+const CartDrawer = lazy(() =>
+  import('./components/CartDrawer').then((mod) => ({ default: mod.CartDrawer }))
+);
+const AuthGateModal = lazy(() =>
+  import('./components/AuthGateModal').then((mod) => ({ default: mod.AuthGateModal }))
+);
 
 const ExploreView = lazy(() =>
-  import('./components/ExploreView').then((m) => ({ default: m.ExploreView }))
+  import('./components/ExploreView').then((mod) => ({ default: mod.ExploreView }))
 );
 const PlacesView = lazy(() =>
-  import('./components/PlacesView').then((m) => ({ default: m.PlacesView }))
+  import('./components/PlacesView').then((mod) => ({ default: mod.PlacesView }))
 );
 const ProductDetailView = lazy(() =>
-  import('./components/ProductDetailView').then((m) => ({ default: m.ProductDetailView }))
+  import('./components/ProductDetailView').then((mod) => ({ default: mod.ProductDetailView }))
 );
 const AuctionsView = lazy(() =>
-  import('./components/AuctionsView').then((m) => ({ default: m.AuctionsView }))
+  import('./components/AuctionsView').then((mod) => ({ default: mod.AuctionsView }))
 );
 const SellView = lazy(() =>
-  import('./components/SellView').then((m) => ({ default: m.SellView }))
+  import('./components/SellView').then((mod) => ({ default: mod.SellView }))
 );
 const CartCheckoutView = lazy(() =>
-  import('./components/CartCheckoutView').then((m) => ({ default: m.CartCheckoutView }))
+  import('./components/CartCheckoutView').then((mod) => ({ default: mod.CartCheckoutView }))
 );
 const FavoritesView = lazy(() =>
-  import('./components/FavoritesView').then((m) => ({ default: m.FavoritesView }))
+  import('./components/FavoritesView').then((mod) => ({ default: mod.FavoritesView }))
 );
 const AccountView = lazy(() =>
-  import('./components/AccountView').then((m) => ({ default: m.AccountView }))
+  import('./components/AccountView').then((mod) => ({ default: mod.AccountView }))
 );
 const AdminView = lazy(() =>
-  import('./components/AdminView').then((m) => ({ default: m.AdminView }))
+  import('./components/AdminView').then((mod) => ({ default: mod.AdminView }))
 );
 const AboutView = lazy(() =>
-  import('./components/AboutView').then((m) => ({ default: m.AboutView }))
+  import('./components/AboutView').then((mod) => ({ default: mod.AboutView }))
 );
 const MessagesView = lazy(() =>
-  import('./components/MessagesView').then((m) => ({ default: m.MessagesView }))
+  import('./components/MessagesView').then((mod) => ({ default: mod.MessagesView }))
 );
 
 const ViewLoadingFallback: React.FC = () => (
@@ -60,8 +66,39 @@ const ViewLoadingFallback: React.FC = () => (
   </div>
 );
 
+const DeferredOverlays: React.FC = () => {
+  const { cartDrawerOpen, authModalOpen } = useApp();
+  const [mountCart, setMountCart] = useState(cartDrawerOpen);
+  const [mountAuth, setMountAuth] = useState(authModalOpen);
+
+  useEffect(() => {
+    if (cartDrawerOpen && !mountCart) setMountCart(true);
+  }, [cartDrawerOpen, mountCart]);
+
+  useEffect(() => {
+    if (authModalOpen && !mountAuth) setMountAuth(true);
+  }, [authModalOpen, mountAuth]);
+
+  return (
+    <>
+      {mountCart && (
+        <Suspense fallback={null}>
+          <CartDrawer />
+        </Suspense>
+      )}
+      <ChatPopup />
+      {mountAuth && (
+        <Suspense fallback={null}>
+          <AuthGateModal />
+        </Suspense>
+      )}
+    </>
+  );
+};
+
 const MainContent: React.FC = () => {
   const { currentView, toastMessage } = useApp();
+  const { online } = useNetworkProfile();
 
   useEffect(() => {
     if (currentView !== 'home') return;
@@ -79,8 +116,19 @@ const MainContent: React.FC = () => {
 
   return (
     <>
+      {!online && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="bg-surface-secondary border-b border-theme px-4 py-2 text-center font-sans text-xs text-secondary flex items-center justify-center gap-2"
+        >
+          <WifiOff className="w-3.5 h-3.5 text-[#FF7900] shrink-0" />
+          <span>Ligação instável ou sem internet — a navegar nos dados guardados localmente.</span>
+        </div>
+      )}
+
       <AnimatePresence mode="wait">
-        <motion.main
+        <m.main
           key={currentView}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -102,13 +150,13 @@ const MainContent: React.FC = () => {
             {currentView === 'messages' && <MessagesView />}
             {currentView === 'about' && <AboutView />}
           </Suspense>
-        </motion.main>
+        </m.main>
       </AnimatePresence>
 
       {/* Global Toast Feedback */}
       <AnimatePresence>
         {toastMessage && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
@@ -121,7 +169,7 @@ const MainContent: React.FC = () => {
             <span className="font-sans text-xs sm:text-sm font-semibold text-primary truncate">
               {toastMessage}
             </span>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
     </>
@@ -129,6 +177,8 @@ const MainContent: React.FC = () => {
 };
 
 export default function App() {
+  const { isSaveDataOrSlow, prefersReducedMotion } = useNetworkProfile();
+
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     StatusBar.setStyle({ style: Style.Dark }).catch(() => undefined);
@@ -137,21 +187,21 @@ export default function App() {
   }, []);
 
   return (
-    <MotionConfig reducedMotion="user">
-      <AppProvider>
-        <div className="min-h-screen flex flex-col bg-app text-primary font-sans antialiased selection:bg-[#FF7900] selection:text-[#111111]">
-          <Header />
-          <div className="flex-1">
-            <ErrorBoundary>
-              <MainContent />
-            </ErrorBoundary>
+    <LazyMotion features={domAnimation}>
+      <MotionConfig reducedMotion={isSaveDataOrSlow || prefersReducedMotion ? 'always' : 'user'}>
+        <AppProvider>
+          <div className="min-h-screen flex flex-col bg-app text-primary font-sans antialiased selection:bg-[#FF7900] selection:text-[#111111]">
+            <Header />
+            <div className="flex-1">
+              <ErrorBoundary>
+                <MainContent />
+              </ErrorBoundary>
+            </div>
+            <Footer />
+            <DeferredOverlays />
           </div>
-          <Footer />
-          <CartDrawer />
-          <ChatPopup />
-          <AuthGateModal />
-        </div>
-      </AppProvider>
-    </MotionConfig>
+        </AppProvider>
+      </MotionConfig>
+    </LazyMotion>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { ChatConversation } from '../types';
+import { OptimizedImage } from './OptimizedImage';
 import {
   ArrowLeft,
   MessageSquare,
@@ -325,9 +326,12 @@ export const MessagesView: React.FC = () => {
                       }`}
                     >
                       {conv.productImage ? (
-                        <img
+                        <OptimizedImage
                           src={conv.productImage}
                           alt={conv.productTitle}
+                          width={48}
+                          height={48}
+                          sizes="48px"
                           className="w-12 h-12 rounded-xl object-cover border border-theme shrink-0"
                         />
                       ) : (
@@ -452,9 +456,12 @@ export const MessagesView: React.FC = () => {
                 <div className="px-4 py-2.5 bg-app/70 border-b border-theme flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     {selectedConversation.productImage && (
-                      <img
+                      <OptimizedImage
                         src={selectedConversation.productImage}
                         alt={selectedConversation.productTitle}
+                        width={44}
+                        height={44}
+                        sizes="44px"
                         className="w-11 h-11 rounded-xl object-cover border border-theme shrink-0"
                       />
                     )}

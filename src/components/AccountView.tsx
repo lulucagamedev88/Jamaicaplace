@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { Order, OrderStatus } from '../types';
+import { OptimizedImage } from './OptimizedImage';
 import {
   User,
   Package,
@@ -578,9 +579,12 @@ export const AccountView: React.FC = () => {
                                         >
                                           <div className="flex items-center gap-2.5 min-w-0">
                                             {item.image && (
-                                              <img
+                                              <OptimizedImage
                                                 src={item.image}
                                                 alt={item.title}
+                                                width={36}
+                                                height={36}
+                                                sizes="36px"
                                                 className="w-9 h-9 rounded-lg object-cover border border-theme shrink-0"
                                               />
                                             )}

@@ -1,7 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { ProductCard } from './ProductCard';
 import { ProductCondition } from '../types';
+import { useNetworkProfile } from '../utils/network';
 import {
   SlidersHorizontal,
   X,
@@ -9,7 +10,7 @@ import {
   RotateCcw,
   ArrowLeft,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 
 export const ExploreView: React.FC = () => {
   const {
@@ -22,11 +23,15 @@ export const ExploreView: React.FC = () => {
     setCurrentView,
   } = useApp();
 
+  const { isSaveDataOrSlow } = useNetworkProfile();
+  const pageSize = isSaveDataOrSlow ? 6 : 12;
+
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [selectedCondition, setSelectedCondition] = useState<'all' | ProductCondition>('all');
   const [sellerType, setSellerType] = useState<'all' | 'official' | 'independent'>('all');
   const [maxPrice, setMaxPrice] = useState<string>('');
   const [sortBy, setSortBy] = useState<'recent' | 'price-asc' | 'price-desc'>('recent');
+  const [visibleCount, setVisibleCount] = useState<number>(pageSize);
 
   const activePlaces = useMemo(
     () => places.filter((p) => p.active).sort((a, b) => a.order - b.order),
@@ -76,6 +81,16 @@ export const ExploreView: React.FC = () => {
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
   }, [products, places, selectedPlace, selectedCondition, sellerType, maxPrice, searchQuery, sortBy]);
+
+  useEffect(() => {
+    setVisibleCount(pageSize);
+  }, [selectedPlace, selectedCondition, sellerType, maxPrice, searchQuery, sortBy, pageSize]);
+
+  const visibleProducts = useMemo(
+    () => filteredProducts.slice(0, visibleCount),
+    [filteredProducts, visibleCount]
+  );
+  const hasMoreProducts = visibleCount < filteredProducts.length;
 
   const clearAllFilters = () => {
     setSelectedPlace(null);
@@ -250,7 +265,7 @@ export const ExploreView: React.FC = () => {
         {/* Collapsible Mobile Filter Panel */}
         <AnimatePresence>
           {mobileFiltersOpen && (
-            <motion.div
+            <m.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
@@ -271,7 +286,7 @@ export const ExploreView: React.FC = () => {
                 </div>
                 <FiltersPanelContent />
               </div>
-            </motion.div>
+            </m.div>
           )}
         </AnimatePresence>
 
@@ -303,10 +318,23 @@ export const ExploreView: React.FC = () => {
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
-                {filteredProducts.map((product, idx) => (
-                  <ProductCard key={product.id} product={product} index={idx} />
-                ))}
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
+                  {visibleProducts.map((product, idx) => (
+                    <ProductCard key={product.id} product={product} index={idx} />
+                  ))}
+                </div>
+                {hasMoreProducts && (
+                  <div className="flex justify-center pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount((prev) => prev + pageSize)}
+                      className="px-6 py-2.5 rounded-xl bg-surface-secondary border border-theme hover:border-[#FF7900] font-sans text-xs sm:text-sm font-bold text-primary transition-colors tabular-nums"
+                    >
+                      Carregar mais produtos ({filteredProducts.length - visibleProducts.length} restantes)
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>

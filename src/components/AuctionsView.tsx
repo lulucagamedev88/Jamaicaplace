@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { Auction, AuctionStatus } from '../types';
+import { OptimizedImage } from './OptimizedImage';
 import {
   Gavel,
   Clock,
@@ -17,7 +18,7 @@ import {
   Ban,
   PlayCircle,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 
 function useCountdown(targetIso?: string) {
   const [now, setNow] = useState(() => Date.now());
@@ -89,19 +90,19 @@ const AuctionCard: React.FC<AuctionCardProps> = ({
       : auction.currentBid + auction.minIncrement;
 
   return (
-    <motion.article
+    <m.article
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, delay: Math.min(index * 0.05, 0.25) }}
+      transition={{ duration: 0.25, delay: Math.min(index * 0.05, 0.2) }}
       whileHover={{ y: -3 }}
       onClick={() => onOpen(auction.id)}
       className="group cursor-pointer rounded-2xl bg-surface border border-theme hover:border-[#FF7900]/70 overflow-hidden flex flex-col justify-between transition-colors"
     >
       <div className="relative aspect-[4/3] bg-surface-secondary overflow-hidden">
-        <img
+        <OptimizedImage
           src={auction.images[0]}
           alt={auction.title}
-          loading="lazy"
+          sizes="(max-width: 639px) 92vw, (max-width: 1023px) 46vw, 32vw"
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/25" />
@@ -182,7 +183,7 @@ const AuctionCard: React.FC<AuctionCardProps> = ({
           </button>
         </div>
       </div>
-    </motion.article>
+    </m.article>
   );
 };
 
@@ -252,13 +253,13 @@ const AuctionDetailModal: React.FC<AuctionDetailModalProps> = ({ auction, onClos
   const badge = statusMeta[auction.status];
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
     >
-      <motion.div
+      <m.div
         initial={{ y: 24, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: 24, opacity: 0 }}
@@ -287,9 +288,11 @@ const AuctionDetailModal: React.FC<AuctionDetailModalProps> = ({ auction, onClos
         {/* Scrollable Content */}
         <div className="p-4 sm:p-6 overflow-y-auto space-y-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
-            <img
+            <OptimizedImage
               src={auction.images[0]}
               alt={auction.title}
+              priority="hero"
+              sizes="(max-width: 767px) 92vw, 420px"
               className="w-full aspect-[4/3] rounded-2xl object-cover border border-theme"
             />
 
@@ -529,8 +532,8 @@ const AuctionDetailModal: React.FC<AuctionDetailModalProps> = ({ auction, onClos
             )}
           </div>
         </div>
-      </motion.div>
-    </motion.div>
+      </m.div>
+    </m.div>
   );
 };
 
@@ -800,13 +803,13 @@ export const AuctionsView: React.FC = () => {
       {/* Admin Create Auction Modal */}
       <AnimatePresence>
         {createModalOpen && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 overflow-y-auto"
           >
-            <motion.form
+            <m.form
               initial={{ scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
@@ -983,8 +986,8 @@ export const AuctionsView: React.FC = () => {
               >
                 Publicar Licitação
               </button>
-            </motion.form>
-          </motion.div>
+            </m.form>
+          </m.div>
         )}
       </AnimatePresence>
     </div>

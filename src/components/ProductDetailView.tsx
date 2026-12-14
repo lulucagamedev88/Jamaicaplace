@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { ProductCard } from './ProductCard';
+import { OptimizedImage } from './OptimizedImage';
 import {
   ArrowLeft,
   Heart,
@@ -16,7 +17,7 @@ import {
   X,
   CheckCircle2,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 
 export const ProductDetailView: React.FC = () => {
   const {
@@ -188,9 +189,11 @@ export const ProductDetailView: React.FC = () => {
               onClick={() => setZoomOpen(true)}
               className="group relative aspect-[4/3] sm:aspect-square rounded-2xl overflow-hidden bg-surface border border-theme cursor-zoom-in"
             >
-              <img
+              <OptimizedImage
                 src={product.images[0]}
                 alt={product.title}
+                priority="hero"
+                sizes="(max-width: 1023px) 92vw, 48vw"
                 className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
               />
               <span className="absolute bottom-3 right-3 px-3 py-1.5 rounded-xl bg-black/75 text-white font-sans text-xs font-semibold inline-flex items-center gap-1.5">
@@ -484,7 +487,7 @@ export const ProductDetailView: React.FC = () => {
       {/* Image Zoom Lightbox */}
       <AnimatePresence>
         {zoomOpen && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -499,12 +502,14 @@ export const ProductDetailView: React.FC = () => {
             >
               <X className="w-6 h-6" />
             </button>
-            <img
+            <OptimizedImage
               src={product.images[0]}
               alt={product.title}
+              priority="hero"
+              sizes="92vw"
               className="max-w-full max-h-[85vh] rounded-2xl object-contain"
             />
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
     </div>

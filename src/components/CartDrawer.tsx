@@ -1,6 +1,7 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
+import { OptimizedImage } from './OptimizedImage';
 import { X, ShoppingBag, Trash2, Plus, Minus, ArrowRight } from 'lucide-react';
 
 export const CartDrawer: React.FC = () => {
@@ -35,7 +36,7 @@ export const CartDrawer: React.FC = () => {
       {cartDrawerOpen && (
         <>
           {/* Backdrop */}
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -45,7 +46,7 @@ export const CartDrawer: React.FC = () => {
           />
 
           {/* Slide-over panel */}
-          <motion.aside
+          <m.aside
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
@@ -106,9 +107,12 @@ export const CartDrawer: React.FC = () => {
                     key={item.product.id}
                     className="p-3 rounded-xl bg-surface-secondary border border-theme flex gap-3"
                   >
-                    <img
+                    <OptimizedImage
                       src={item.product.images[0]}
                       alt={item.product.title}
+                      width={64}
+                      height={64}
+                      sizes="64px"
                       className="w-16 h-16 rounded-lg object-cover shrink-0 bg-surface"
                     />
                     <div className="flex-1 min-w-0 flex flex-col justify-between">
@@ -185,7 +189,7 @@ export const CartDrawer: React.FC = () => {
                 </button>
               </div>
             )}
-          </motion.aside>
+          </m.aside>
         </>
       )}
     </AnimatePresence>

@@ -14,7 +14,7 @@ import {
   Shield,
   CheckCheck,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 
 export const Header: React.FC = () => {
   const {
@@ -297,7 +297,7 @@ export const Header: React.FC = () => {
 
               <AnimatePresence>
                 {notifOpen && currentUser.isAuthenticated && (
-                  <motion.div
+                  <m.div
                     initial={{ opacity: 0, y: 8, scale: 0.98 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 6, scale: 0.98 }}
@@ -352,7 +352,7 @@ export const Header: React.FC = () => {
                         ))
                       )}
                     </div>
-                  </motion.div>
+                  </m.div>
                 )}
               </AnimatePresence>
             </div>
@@ -449,7 +449,7 @@ export const Header: React.FC = () => {
       {/* Mobile Navigation Drawer */}
       <AnimatePresence>
         {mobileMenuOpen && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
@@ -517,7 +517,7 @@ export const Header: React.FC = () => {
                 </button>
               </div>
             </div>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
     </header>
