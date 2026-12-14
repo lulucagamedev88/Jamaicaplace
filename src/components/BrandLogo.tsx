@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 interface BrandLogoProps {
   variant?: 'horizontal' | 'vertical';
   size?: 'sm' | 'md' | 'lg';
+  iconOnly?: boolean;
   className?: string;
   onClick?: () => void;
 }
@@ -32,6 +33,7 @@ const PixelPinFallback: React.FC<{ className?: string }> = ({ className = 'w-8 h
 export const BrandLogo: React.FC<BrandLogoProps> = ({
   variant = 'horizontal',
   size = 'md',
+  iconOnly = false,
   className = '',
   onClick,
 }) => {
@@ -39,13 +41,13 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   const [imgError, setImgError] = useState(false);
 
   const iconSizes = {
-    sm: 'w-9 h-9',
+    sm: 'w-8 h-8 sm:w-9 sm:h-9',
     md: 'w-10 h-10 sm:w-11 sm:h-11',
     lg: 'w-14 h-14 sm:w-16 sm:h-16',
   };
 
   const textSizes = {
-    sm: 'text-sm sm:text-base',
+    sm: 'text-[11px] min-[380px]:text-xs sm:text-base',
     md: 'text-base sm:text-lg',
     lg: 'text-xl sm:text-2xl',
   };
@@ -109,23 +111,29 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       href="/"
       onClick={handleClick}
       aria-label="Ir para o início do JamaicaPlace"
-      className={`inline-flex items-center gap-2.5 select-none cursor-pointer touch-manipulation text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7900] rounded-xl ${className}`}
+      className={`inline-flex items-center ${
+        iconOnly ? '' : size === 'sm' ? 'gap-1.5 sm:gap-2.5' : 'gap-2.5'
+      } min-w-0 select-none cursor-pointer touch-manipulation text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7900] rounded-xl ${className}`}
     >
       <div
-        className={`${iconSizes[size]} rounded-xl overflow-hidden bg-[#1D1618] border border-theme shadow-sm flex items-center justify-center shrink-0`}
+        className={`${
+          iconOnly ? 'w-8 h-8 min-[380px]:w-9 min-[380px]:h-9' : iconSizes[size]
+        } rounded-xl overflow-hidden bg-[#1D1618] border border-theme shadow-sm flex items-center justify-center shrink-0`}
       >
         {renderLogoMedia()}
       </div>
-      <div className="flex flex-col leading-none">
-        <span
-          className={`brand-pixel-text font-pixel font-bold tracking-tight text-primary ${textSizes[size]}`}
-        >
-          JamaicaPlace
-        </span>
-        <span className="font-sans text-[10px] font-medium text-muted tracking-wide hidden sm:block mt-0.5">
-          Marketplace de Angola
-        </span>
-      </div>
+      {!iconOnly && (
+        <div className="flex flex-col leading-none min-w-0">
+          <span
+            className={`brand-pixel-text font-pixel font-bold tracking-tight text-primary truncate ${textSizes[size]}`}
+          >
+            JamaicaPlace
+          </span>
+          <span className="font-sans text-[10px] font-medium text-muted tracking-wide hidden sm:block mt-0.5">
+            Marketplace de Angola
+          </span>
+        </div>
+      )}
     </a>
   );
 };

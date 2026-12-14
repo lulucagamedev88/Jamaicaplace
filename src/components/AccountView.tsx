@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
-import { Order, OrderStatus } from '../types';
+import { Order, OrderStatus, ThemePreference } from '../types';
 import { OptimizedImage } from './OptimizedImage';
+import { isAndroidCapacitorApp } from '../utils/platform';
 import {
   User,
   Package,
@@ -14,6 +15,9 @@ import {
   AlertCircle,
   ArrowRight,
   ChevronRight,
+  Sun,
+  Moon,
+  Smartphone,
 } from 'lucide-react';
 
 type AccountSection = 'all' | 'profile' | 'orders';
@@ -84,7 +88,11 @@ export const AccountView: React.FC = () => {
     orders,
     setCurrentView,
     pendingAction,
+    themePreference,
+    setThemePreference,
   } = useApp();
+
+  const isAndroidApp = isAndroidCapacitorApp();
 
   const [name, setName] = useState(currentUser.name);
   const [phone, setPhone] = useState(currentUser.phone);
@@ -160,6 +168,50 @@ export const AccountView: React.FC = () => {
     .slice(0, 2)
     .map((p) => p[0].toUpperCase())
     .join('');
+
+  const appearanceOptions: { id: ThemePreference; label: string; icon: React.FC<{ className?: string }> }[] = [
+    { id: 'day', label: 'Dia', icon: Sun },
+    { id: 'night', label: 'Noite', icon: Moon },
+    { id: 'system', label: 'Sistema', icon: Smartphone },
+  ];
+
+  const renderAppearanceSettings = () => (
+    <section
+      aria-label="Definições de aparência"
+      className="p-5 sm:p-6 rounded-2xl bg-surface border border-theme space-y-3.5"
+    >
+      <div>
+        <h2 className="font-sans text-base sm:text-lg font-bold text-primary">
+          Aparência
+        </h2>
+        <p className="font-sans text-xs text-secondary mt-0.5">
+          Escolhe entre o modo Dia, Noite ou o tema do sistema Android.
+        </p>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {appearanceOptions.map((opt) => {
+          const Icon = opt.icon;
+          const active = themePreference === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setThemePreference(opt.id)}
+              aria-pressed={active}
+              className={`p-3 rounded-xl border font-sans text-xs font-bold flex flex-col items-center gap-1.5 transition-colors ${
+                active
+                  ? 'bg-[#FF7900] text-[#111111] border-[#FF7900]'
+                  : 'bg-surface-secondary text-primary border-theme hover:border-[#FF7900]'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{opt.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
 
   return (
     <div className="bg-app text-primary py-8 sm:py-12 px-4 sm:px-6">
@@ -333,6 +385,8 @@ export const AccountView: React.FC = () => {
                 Entrar com Conta Demo (Manuel Domingos)
               </button>
             </div>
+
+            {isAndroidApp && renderAppearanceSettings()}
           </div>
         ) : (
           <div className="space-y-6">
@@ -483,6 +537,8 @@ export const AccountView: React.FC = () => {
                       Guardar Dados
                     </button>
                   </form>
+
+                  {isAndroidApp && renderAppearanceSettings()}
                 </div>
               )}
 

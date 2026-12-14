@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { BrandLogo } from './BrandLogo';
+import { isAndroidCapacitorApp } from '../utils/platform';
 import {
   Search,
   ShoppingCart,
@@ -13,6 +14,7 @@ import {
   X,
   Shield,
   CheckCheck,
+  MessageSquare,
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 
@@ -39,7 +41,14 @@ export const Header: React.FC = () => {
     openAuthModal,
     lastResumedFeedback,
     clearResumedFeedback,
+    totalUnreadMessages,
+    chatPopupOpen,
+    chatPopupHighlight,
+    openChatWidget,
+    closeChatPopup,
   } = useApp();
+
+  const isAndroidApp = isAndroidCapacitorApp();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -61,8 +70,18 @@ export const Header: React.FC = () => {
         setNotifOpen(false);
       }
     };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setNotifOpen(false);
+        setMobileMenuOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
   }, []);
 
   useEffect(() => {
@@ -142,17 +161,19 @@ export const Header: React.FC = () => {
     .join('');
 
   return (
-    <header className="sticky top-0 z-40 bg-app/95 backdrop-blur-md border-b border-theme pt-[env(safe-area-inset-top)]">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6">
-        {/* Top Row: Brand, Nav (desktop), Actions */}
-        <div className="h-16 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Logo */}
-          <BrandLogo
-            variant="horizontal"
-            size="sm"
-            className="shrink-0"
-            onClick={() => navigateTo('home')}
-          />
+    <header className="sticky top-0 z-40 w-full">
+      <div className="relative z-50 w-full bg-app/95 backdrop-blur-md border-b border-theme pt-[env(safe-area-inset-top)]">
+        <div className="w-full max-w-7xl mx-auto px-2.5 sm:px-6">
+          {/* Top Row: Brand, Nav (desktop), Actions */}
+          <div className="h-14 sm:h-16 flex items-center justify-between gap-1.5 sm:gap-4 min-w-0">
+            {/* Logo */}
+            <BrandLogo
+              variant="horizontal"
+              size="sm"
+              iconOnly={isAndroidApp}
+              className="min-w-0 shrink"
+              onClick={() => navigateTo('home')}
+            />
 
           {/* Desktop Navigation Tabs (Silkscreen Pixel Font) */}
           <nav className="hidden lg:flex items-center gap-1" aria-label="Navegação principal">
@@ -214,40 +235,46 @@ export const Header: React.FC = () => {
           </form>
 
           {/* Right Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Explicit Sun = Day / Moon = Night Switch */}
-            <div
-              className="flex items-center p-0.5 rounded-xl bg-surface-secondary border border-theme"
-              role="group"
-              aria-label="Alternar aparência Day e Night"
-            >
-              <button
-                type="button"
-                onClick={() => setThemePreference('day')}
-                aria-label="Ativar Day Mode"
-                title="Day Mode (Claro)"
-                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
-                  !isNightActive
-                    ? 'bg-[#FF7900] text-[#111111] shadow-sm'
-                    : 'text-muted hover:text-primary'
-                }`}
+          <div
+            className={`flex items-center shrink-0 ${
+              isAndroidApp ? 'gap-1 min-[380px]:gap-1.5 sm:gap-2' : 'gap-1 sm:gap-2'
+            }`}
+          >
+            {/* Explicit Sun = Day / Moon = Night Switch (Web only; on Android moved to user settings) */}
+            {!isAndroidApp && (
+              <div
+                className="flex items-center p-0.5 rounded-xl bg-surface-secondary border border-theme"
+                role="group"
+                aria-label="Alternar aparência Day e Night"
               >
-                <Sun className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setThemePreference('night')}
-                aria-label="Ativar Night Mode"
-                title="Night Mode (Escuro)"
-                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
-                  isNightActive
-                    ? 'bg-[#FF7900] text-[#111111] shadow-sm'
-                    : 'text-muted hover:text-primary'
-                }`}
-              >
-                <Moon className="w-4 h-4" />
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => setThemePreference('day')}
+                  aria-label="Ativar Day Mode"
+                  title="Day Mode (Claro)"
+                  className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center transition-colors ${
+                    !isNightActive
+                      ? 'bg-[#FF7900] text-[#111111] shadow-sm'
+                      : 'text-muted hover:text-primary'
+                  }`}
+                >
+                  <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setThemePreference('night')}
+                  aria-label="Ativar Night Mode"
+                  title="Night Mode (Escuro)"
+                  className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center transition-colors ${
+                    isNightActive
+                      ? 'bg-[#FF7900] text-[#111111] shadow-sm'
+                      : 'text-muted hover:text-primary'
+                  }`}
+                >
+                  <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                </button>
+              </div>
+            )}
 
             {/* Favorites (desktop / sm+) */}
             <button
@@ -282,10 +309,13 @@ export const Header: React.FC = () => {
                     });
                     return;
                   }
+                  setMobileMenuOpen(false);
                   setNotifOpen((prev) => !prev);
                 }}
                 aria-label="Notificações"
-                className="relative w-9 h-9 rounded-xl border border-theme bg-surface-secondary text-primary hover:border-[#FF7900] flex items-center justify-center transition-colors"
+                className={`relative rounded-xl border border-theme bg-surface-secondary text-primary hover:border-[#FF7900] flex items-center justify-center transition-colors ${
+                  isAndroidApp ? 'w-8 h-8 min-[380px]:w-9 min-[380px]:h-9' : 'w-8 h-8 sm:w-9 sm:h-9'
+                }`}
               >
                 <Bell className="w-4 h-4" />
                 {currentUser.isAuthenticated && unreadNotifs > 0 && (
@@ -360,9 +390,14 @@ export const Header: React.FC = () => {
             {/* Cart Button -> Opens CartDrawer */}
             <button
               type="button"
-              onClick={() => setCartDrawerOpen(true)}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setCartDrawerOpen(true);
+              }}
               aria-label="Abrir carrinho"
-              className="relative w-9 h-9 rounded-xl border border-theme bg-surface-secondary text-primary hover:border-[#FF7900] flex items-center justify-center transition-colors"
+              className={`relative rounded-xl border border-theme bg-surface-secondary text-primary hover:border-[#FF7900] flex items-center justify-center transition-colors ${
+                isAndroidApp ? 'w-8 h-8 min-[380px]:w-9 min-[380px]:h-9' : 'w-8 h-8 sm:w-9 sm:h-9'
+              }`}
             >
               <ShoppingCart className="w-4 h-4" />
               {cartCount > 0 && (
@@ -372,10 +407,45 @@ export const Header: React.FC = () => {
               )}
             </button>
 
+            {/* Chat Button (Android App only, immediately next to User icon) */}
+            {isAndroidApp && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifOpen(false);
+                  setMobileMenuOpen(false);
+                  if (currentUser.isAuthenticated && chatPopupOpen) {
+                    closeChatPopup();
+                  } else {
+                    openChatWidget();
+                  }
+                }}
+                aria-label={
+                  currentUser.isAuthenticated && totalUnreadMessages > 0
+                    ? `Mensagens (${totalUnreadMessages} não lidas)`
+                    : 'Abrir mensagens'
+                }
+                aria-expanded={currentUser.isAuthenticated && chatPopupOpen}
+                className={`relative w-8 h-8 min-[380px]:w-9 min-[380px]:h-9 rounded-xl border flex items-center justify-center transition-colors ${
+                  (currentUser.isAuthenticated && chatPopupOpen) || currentView === 'messages'
+                    ? 'bg-[#FF7900] text-[#111111] border-[#FF7900]'
+                    : 'bg-surface-secondary border-theme text-primary hover:border-[#FF7900]'
+                } ${chatPopupHighlight ? 'ring-2 ring-[#FF7900]/70' : ''}`}
+              >
+                <MessageSquare className="w-4 h-4" />
+                {currentUser.isAuthenticated && totalUnreadMessages > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#FF7900] text-[#111111] text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    {totalUnreadMessages > 99 ? '99+' : totalUnreadMessages}
+                  </span>
+                )}
+              </button>
+            )}
+
             {/* Account / Auth Button */}
             <button
               type="button"
               onClick={() => {
+                setMobileMenuOpen(false);
                 if (currentUser.isAuthenticated) {
                   navigateTo('account');
                 } else {
@@ -383,8 +453,16 @@ export const Header: React.FC = () => {
                 }
               }}
               aria-label={currentUser.isAuthenticated ? 'Minha Conta' : 'Entrar ou Criar Conta'}
-              className={`h-9 rounded-xl border flex items-center justify-center font-sans text-xs font-bold transition-colors ${
-                currentUser.isAuthenticated ? 'w-9' : 'px-2.5 sm:px-3 gap-1.5'
+              className={`rounded-xl border flex items-center justify-center font-sans text-xs font-bold transition-colors ${
+                isAndroidApp ? 'h-8 min-[380px]:h-9' : 'h-8 sm:h-9'
+              } ${
+                currentUser.isAuthenticated
+                  ? isAndroidApp
+                    ? 'w-8 min-[380px]:w-9'
+                    : 'w-8 sm:w-9'
+                  : isAndroidApp
+                  ? 'px-2 min-[380px]:px-2.5 sm:px-3 gap-1 sm:gap-1.5'
+                  : 'px-2 sm:px-3 gap-1 sm:gap-1.5'
               } ${
                 currentView === 'account'
                   ? 'bg-[#FF7900] text-[#111111] border-[#FF7900]'
@@ -404,9 +482,15 @@ export const Header: React.FC = () => {
             {/* Mobile Hamburger Menu */}
             <button
               type="button"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              onClick={() => {
+                setNotifOpen(false);
+                setMobileMenuOpen((prev) => !prev);
+              }}
               aria-label="Menu"
-              className="lg:hidden w-9 h-9 rounded-xl border border-theme bg-surface-secondary text-primary flex items-center justify-center"
+              aria-expanded={mobileMenuOpen}
+              className={`lg:hidden rounded-xl border border-theme bg-surface-secondary text-primary flex items-center justify-center ${
+                isAndroidApp ? 'w-8 h-8 min-[380px]:w-9 min-[380px]:h-9' : 'w-8 h-8 sm:w-9 sm:h-9'
+              }`}
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -444,80 +528,98 @@ export const Header: React.FC = () => {
             </button>
           </form>
         </div>
+        </div>
       </div>
 
-      {/* Mobile Navigation Drawer */}
+      {/* Mobile Navigation Overlay Drawer (out-of-flow: never shifts or resizes content) */}
       <AnimatePresence>
         {mobileMenuOpen && (
-          <m.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2 }}
-            className="lg:hidden border-t border-theme bg-surface overflow-hidden"
-          >
-            <div className="px-4 py-4 space-y-2">
-              <nav className="grid grid-cols-1 gap-1.5" aria-label="Menu móvel">
-                {navItems.map((item) => {
-                  const active = currentView === item.id;
-                  return (
+          <>
+            <m.div
+              key="mobile-menu-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              onClick={() => setMobileMenuOpen(false)}
+              aria-hidden="true"
+              className="lg:hidden fixed inset-0 z-40 bg-black/50"
+            />
+            <m.div
+              key="mobile-menu-drawer"
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="lg:hidden absolute left-0 right-0 top-full z-50 w-full border-t border-b border-theme bg-surface shadow-2xl max-h-[calc(100dvh-7.5rem)] overflow-y-auto overscroll-contain"
+            >
+              <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 py-4 space-y-2.5">
+                <nav className="grid grid-cols-1 gap-1.5" aria-label="Menu móvel">
+                  {navItems.map((item) => {
+                    const active = currentView === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => navigateTo(item.id)}
+                        className={`w-full text-left px-4 py-3 rounded-xl text-xs transition-colors ${
+                          active
+                            ? 'bg-[#FF7900] text-[#111111] font-bold'
+                            : 'bg-surface-secondary text-primary hover:border-[#FF7900]'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                  {userRole === 'admin' && (
                     <button
-                      key={item.id}
                       type="button"
-                      onClick={() => navigateTo(item.id)}
-                      className={`w-full text-left px-4 py-3 rounded-xl text-xs transition-colors ${
-                        active
+                      onClick={() => navigateTo('admin')}
+                      className={`w-full text-left px-4 py-3 rounded-xl text-xs flex items-center gap-2 ${
+                        currentView === 'admin'
                           ? 'bg-[#FF7900] text-[#111111] font-bold'
-                          : 'bg-surface-secondary text-primary hover:border-[#FF7900]'
+                          : 'bg-surface-secondary text-[#FF7900]'
                       }`}
                     >
-                      {item.label}
+                      <Shield className="w-4 h-4 shrink-0" />
+                      <span className="truncate">Painel Administrativo</span>
                     </button>
-                  );
-                })}
-                {userRole === 'admin' && (
+                  )}
+                </nav>
+
+                <div className="pt-2 border-t border-theme grid grid-cols-1 min-[340px]:grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => navigateTo('admin')}
-                    className={`w-full text-left px-4 py-3 rounded-xl text-xs flex items-center gap-2 ${
-                      currentView === 'admin'
-                        ? 'bg-[#FF7900] text-[#111111] font-bold'
-                        : 'bg-surface-secondary text-[#FF7900]'
-                    }`}
+                    onClick={() => navigateTo('favorites')}
+                    className="min-w-0 px-3 py-2.5 rounded-xl bg-surface-secondary border border-theme text-xs font-sans font-semibold text-primary flex items-center justify-center gap-2 text-center"
                   >
-                    <Shield className="w-4 h-4" />
-                    Painel Administrativo
+                    <Heart className="w-4 h-4 text-[#FF7900] shrink-0" />
+                    <span className="truncate">
+                      {currentUser.isAuthenticated ? `Favoritos (${favorites.length})` : 'Favoritos'}
+                    </span>
                   </button>
-                )}
-              </nav>
-
-              <div className="pt-2 border-t border-theme grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => navigateTo('favorites')}
-                  className="px-3 py-2.5 rounded-xl bg-surface-secondary border border-theme text-xs font-sans font-semibold text-primary flex items-center justify-center gap-2"
-                >
-                  <Heart className="w-4 h-4 text-[#FF7900]" />
-                  {currentUser.isAuthenticated ? `Favoritos (${favorites.length})` : 'Favoritos'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (currentUser.isAuthenticated) {
-                      navigateTo('account');
-                    } else {
-                      setMobileMenuOpen(false);
-                      openAuthModal('register');
-                    }
-                  }}
-                  className="px-3 py-2.5 rounded-xl bg-surface-secondary border border-theme text-xs font-sans font-semibold text-primary flex items-center justify-center gap-2"
-                >
-                  <User className="w-4 h-4 text-[#FF7900]" />
-                  {currentUser.isAuthenticated ? 'Minha Conta' : 'Criar Conta / Entrar'}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (currentUser.isAuthenticated) {
+                        navigateTo('account');
+                      } else {
+                        setMobileMenuOpen(false);
+                        openAuthModal('register');
+                      }
+                    }}
+                    className="min-w-0 px-3 py-2.5 rounded-xl bg-surface-secondary border border-theme text-xs font-sans font-semibold text-primary flex items-center justify-center gap-2 text-center"
+                  >
+                    <User className="w-4 h-4 text-[#FF7900] shrink-0" />
+                    <span className="truncate">
+                      {currentUser.isAuthenticated ? 'Minha Conta' : 'Criar Conta / Entrar'}
+                    </span>
+                  </button>
+                </div>
               </div>
-            </div>
-          </m.div>
+            </m.div>
+          </>
         )}
       </AnimatePresence>
     </header>

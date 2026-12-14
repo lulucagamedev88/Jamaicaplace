@@ -1,5 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { useApp } from '../context/AppContext';
+import { isAndroidCapacitorApp } from '../utils/platform';
 import { MessageSquare } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 
@@ -21,10 +22,15 @@ export const ChatPopup: React.FC = () => {
     return null;
   }
 
+  const isAndroidApp = isAndroidCapacitorApp();
   const bottomOffsetClass =
     currentView === 'product-detail' ? 'bottom-20 md:bottom-4' : 'bottom-4';
 
   const isMaximized = Boolean(currentUser.isAuthenticated && chatPopupOpen);
+
+  if (isAndroidApp && !isMaximized) {
+    return null;
+  }
 
   return (
     <AnimatePresence mode="wait">

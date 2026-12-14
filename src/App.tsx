@@ -186,13 +186,40 @@ export default function App() {
     SplashScreen.hide().catch(() => undefined);
   }, []);
 
+  useEffect(() => {
+    const isInsideZoomViewer = (target: EventTarget | null): boolean =>
+      target instanceof Element && Boolean(target.closest('[data-allow-pinch-zoom="true"]'));
+
+    const handleGesture = (e: Event) => {
+      if (!isInsideZoomViewer(e.target)) {
+        e.preventDefault();
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length > 1 && !isInsideZoomViewer(e.target)) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('gesturestart', handleGesture, { passive: false });
+    document.addEventListener('gesturechange', handleGesture, { passive: false });
+    document.addEventListener('touchmove', handleTouchMove, { passive: false });
+
+    return () => {
+      document.removeEventListener('gesturestart', handleGesture);
+      document.removeEventListener('gesturechange', handleGesture);
+      document.removeEventListener('touchmove', handleTouchMove);
+    };
+  }, []);
+
   return (
     <LazyMotion features={domAnimation}>
       <MotionConfig reducedMotion={isSaveDataOrSlow || prefersReducedMotion ? 'always' : 'user'}>
         <AppProvider>
-          <div className="min-h-screen flex flex-col bg-app text-primary font-sans antialiased selection:bg-[#FF7900] selection:text-[#111111]">
+          <div className="min-h-screen w-full overflow-x-clip flex flex-col bg-app text-primary font-sans antialiased selection:bg-[#FF7900] selection:text-[#111111]">
             <Header />
-            <div className="flex-1">
+            <div className="flex-1 w-full">
               <ErrorBoundary>
                 <MainContent />
               </ErrorBoundary>

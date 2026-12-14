@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { ProductCard } from './ProductCard';
 import { OptimizedImage } from './OptimizedImage';
+import { ImageLightbox } from './ImageLightbox';
 import {
   ArrowLeft,
   Heart,
@@ -14,7 +15,6 @@ import {
   Minus,
   MessageSquare,
   ZoomIn,
-  X,
   CheckCircle2,
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
@@ -487,29 +487,11 @@ export const ProductDetailView: React.FC = () => {
       {/* Image Zoom Lightbox */}
       <AnimatePresence>
         {zoomOpen && (
-          <m.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setZoomOpen(false)}
-            className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
-          >
-            <button
-              type="button"
-              onClick={() => setZoomOpen(false)}
-              aria-label="Fechar ampliação"
-              className="absolute top-4 right-4 w-11 h-11 rounded-full bg-white/10 text-white flex items-center justify-center"
-            >
-              <X className="w-6 h-6" />
-            </button>
-            <OptimizedImage
-              src={product.images[0]}
-              alt={product.title}
-              priority="hero"
-              sizes="92vw"
-              className="max-w-full max-h-[85vh] rounded-2xl object-contain"
-            />
-          </m.div>
+          <ImageLightbox
+            src={product.images[0]}
+            alt={product.title}
+            onClose={() => setZoomOpen(false)}
+          />
         )}
       </AnimatePresence>
     </div>

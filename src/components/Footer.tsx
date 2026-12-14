@@ -1,10 +1,12 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
 import { BrandLogo } from './BrandLogo';
+import { isAndroidCapacitorApp } from '../utils/platform';
 import { MapPin, ShieldCheck } from 'lucide-react';
 
 export const Footer: React.FC = () => {
   const { setCurrentView, goToHome, setSelectedPlace, places, requireAuth } = useApp();
+  const isAndroidApp = isAndroidCapacitorApp();
 
   const navigate = (view: string, placeSlug?: string) => {
     if (view === 'home') {
@@ -51,6 +53,19 @@ export const Footer: React.FC = () => {
     }
     setCurrentView(view);
   };
+
+  if (isAndroidApp) {
+    return (
+      <footer className="bg-surface-secondary border-t border-theme text-primary py-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+        <div className="max-w-7xl mx-auto px-4 text-center">
+          <p className="font-sans text-xs text-muted tracking-wide">
+            Desenvolvido por{' '}
+            <span className="font-semibold text-[#FF7900]">LulucaGameDev</span> · © 2026
+          </p>
+        </div>
+      </footer>
+    );
+  }
 
   return (
     <footer className="bg-surface-secondary border-t border-theme text-primary pt-12 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
