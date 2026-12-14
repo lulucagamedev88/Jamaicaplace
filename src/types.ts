@@ -36,6 +36,13 @@ export interface Seller {
   email: string;
 }
 
+export type ProductModerationStatus =
+  | 'published'
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'archived';
+
 export interface Product {
   id: string;
   title: string;
@@ -54,6 +61,8 @@ export interface Product {
   deliveryMethod: 'jamaicaplace' | 'seller-managed';
   createdAt: string;
   featured?: boolean;
+  status?: ProductModerationStatus;
+  active?: boolean;
 }
 
 export interface AuctionBid {

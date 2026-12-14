@@ -2,6 +2,7 @@ import React from 'react';
 import { useApp } from '../context/AppContext';
 import { BrandLogo } from './BrandLogo';
 import { OptimizedImage } from './OptimizedImage';
+import { isProductPubliclyVisible } from '../lib/productsRepository';
 import { m } from 'motion/react';
 import { ShoppingBag, Store, Gavel, ArrowRight, Sparkles } from 'lucide-react';
 
@@ -17,6 +18,7 @@ export const HomeView: React.FC = () => {
   } = useApp();
 
   const activePlacesCount = places.filter((p) => p.active).length;
+  const publicProductsCount = products.filter(isProductPubliclyVisible).length;
   const liveAuctionsCount = auctions.filter((a) => a.status === 'ACTIVE').length;
 
   const doors = [
@@ -24,7 +26,7 @@ export const HomeView: React.FC = () => {
       id: 'buy',
       number: '01',
       title: 'COMPRAR PRODUTOS',
-      subtitle: `${activePlacesCount} Places of Market • ${products.length} artigos`,
+      subtitle: `${activePlacesCount} Places of Market • ${publicProductsCount} artigos`,
       description:
         'Entra nos espaços comerciais organizados por categoria, compara lojas oficiais e independentes e compra com segurança.',
       cta: 'Entrar para Comprar',

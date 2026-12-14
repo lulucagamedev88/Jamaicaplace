@@ -1,9 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabasePublishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
+const supabasePublishableKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabasePublishableKey);
+const hasValidUrl =
+  /^https?:\/\/.+/.test(supabaseUrl) && !supabaseUrl.includes('MY_SUPABASE_URL');
+const hasValidKey =
+  Boolean(supabasePublishableKey) && !supabasePublishableKey.includes('REPLACE_WITH');
+
+export const isSupabaseConfigured = hasValidUrl && hasValidKey;
 
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl, supabasePublishableKey, {

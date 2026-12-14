@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { ProductCard } from './ProductCard';
 import { ProductCondition } from '../types';
 import { useNetworkProfile } from '../utils/network';
+import { isProductPubliclyVisible } from '../lib/productsRepository';
 import {
   SlidersHorizontal,
   X,
@@ -52,6 +53,7 @@ export const ExploreView: React.FC = () => {
     const maxPriceNum = maxPrice ? Number(maxPrice) : Infinity;
 
     const result = products.filter((prod) => {
+      if (!isProductPubliclyVisible(prod)) return false;
       if (selectedPlace && prod.placeSlug !== selectedPlace) return false;
       if (selectedCondition !== 'all' && prod.condition !== selectedCondition) return false;
       if (sellerType === 'official' && !prod.isOfficial) return false;

@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { ProductCard } from './ProductCard';
 import { OptimizedImage } from './OptimizedImage';
 import { ImageLightbox } from './ImageLightbox';
+import { isProductPubliclyVisible } from '../lib/productsRepository';
 import {
   ArrowLeft,
   Heart,
@@ -91,7 +92,12 @@ export const ProductDetailView: React.FC = () => {
   const seller = sellers.find((s) => s.id === product.sellerId);
   const productReviews = reviews.filter((r) => r.productId === product.id);
   const relatedProducts = products
-    .filter((p) => p.placeSlug === product.placeSlug && p.id !== product.id)
+    .filter(
+      (p) =>
+        isProductPubliclyVisible(p) &&
+        p.placeSlug === product.placeSlug &&
+        p.id !== product.id
+    )
     .slice(0, 4);
 
   const isFav = favorites.includes(product.id);

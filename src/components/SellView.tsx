@@ -82,6 +82,7 @@ export const SellView: React.FC = () => {
     'jamaicaplace'
   );
   const [imageUrl, setImageUrl] = useState(PRESET_IMAGES[0].url);
+  const [isPublishing, setIsPublishing] = useState(false);
 
   const mySellerId = currentUser.role === 'admin' ? 'seller-official' : currentUser.id;
   const myProducts = useMemo(
@@ -144,41 +145,53 @@ export const SellView: React.FC = () => {
     }
   };
 
-  const handlePublish = (e: React.FormEvent) => {
+  const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isPublishing) return;
     const targetSlug = sellTargetPlace || selectedPlaceObj?.slug || 'tech-place';
     const targetCategory = category || selectedPlaceObj?.categoryList[0] || 'Geral';
 
-    addProduct({
-      title: title.trim(),
-      description: description.trim(),
-      price: Math.max(100, Number(price) || 1000),
-      originalPrice: originalPrice ? Number(originalPrice) : undefined,
-      category: targetCategory,
-      placeSlug: targetSlug,
-      condition,
-      images: [imageUrl],
-      stock: Math.max(1, Number(stock) || 1),
-      sellerId: mySellerId,
-      sellerName: currentUser.storeName || currentUser.name,
-      isOfficial: currentUser.role === 'admin',
-      location: location.trim() || 'Luanda',
-      deliveryMethod,
-    });
+    setIsPublishing(true);
+    try {
+      const result = await addProduct({
+        title: title.trim(),
+        description: description.trim(),
+        price: Math.max(100, Number(price) || 1000),
+        originalPrice: originalPrice ? Number(originalPrice) : undefined,
+        category: targetCategory,
+        placeSlug: targetSlug,
+        condition,
+        images: [imageUrl],
+        stock: Math.max(1, Number(stock) || 1),
+        sellerId: mySellerId,
+        sellerName: currentUser.storeName || currentUser.name,
+        isOfficial: currentUser.role === 'admin',
+        location: location.trim() || 'Luanda',
+        deliveryMethod,
+        status: 'published',
+        active: true,
+      });
 
-    setTitle('');
-    setDescription('');
-    setPrice('');
-    setOriginalPrice('');
-    setStock('5');
-    setActiveTab('my-products');
+      if (result.success) {
+        setTitle('');
+        setDescription('');
+        setPrice('');
+        setOriginalPrice('');
+        setStock('5');
+        setActiveTab('my-products');
+      }
+    } finally {
+      setIsPublishing(false);
+    }
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
-    updateProduct(editingProduct);
-    setEditingProduct(null);
+    const result = await updateProduct(editingProduct);
+    if (result.success) {
+      setEditingProduct(null);
+    }
   };
 
   if (!currentUser.isAuthenticated) {
@@ -608,9 +621,10 @@ export const SellView: React.FC = () => {
 
                 <button
                   type="submit"
-                  className="btn-accent w-full min-h-[48px] rounded-xl font-sans text-sm"
+                  disabled={isPublishing}
+                  className="btn-accent w-full min-h-[48px] rounded-xl font-sans text-sm disabled:opacity-60"
                 >
-                  Publicar Produto no Marketplace
+                  {isPublishing ? 'A publicar artigo...' : 'Publicar Produto no Marketplace'}
                 </button>
               </form>
             )}
@@ -672,7 +686,7 @@ export const SellView: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => {
-                              deleteProduct(prod.id);
+                              void deleteProduct(prod.id);
                               setConfirmDeleteId(null);
                             }}
                             className="flex-1 h-9 px-3 rounded-xl bg-red-600 text-white font-sans text-xs font-bold inline-flex items-center justify-center gap-1"

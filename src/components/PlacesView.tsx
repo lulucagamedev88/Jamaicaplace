@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { ProductCard } from './ProductCard';
 import { OptimizedImage } from './OptimizedImage';
 import { useNetworkProfile } from '../utils/network';
+import { isProductPubliclyVisible } from '../lib/productsRepository';
 import { m } from 'motion/react';
 import {
   ArrowLeft,
@@ -47,6 +48,7 @@ export const PlacesView: React.FC = () => {
   const placeProducts = useMemo(() => {
     if (!currentPlaceInfo) return [];
     return products.filter((prod) => {
+      if (!isProductPubliclyVisible(prod)) return false;
       if (prod.placeSlug !== currentPlaceInfo.slug) return false;
       if (selectedCategory !== 'Todas' && prod.category !== selectedCategory) return false;
       if (inPlaceSearch.trim()) {
@@ -75,7 +77,9 @@ export const PlacesView: React.FC = () => {
   const placeSellers = useMemo(() => {
     if (!currentPlaceInfo) return [];
     const sellerIds = new Set(
-      products.filter((p) => p.placeSlug === currentPlaceInfo.slug).map((p) => p.sellerId)
+      products
+        .filter((p) => isProductPubliclyVisible(p) && p.placeSlug === currentPlaceInfo.slug)
+        .map((p) => p.sellerId)
     );
     return sellers.filter((s) => sellerIds.has(s.id));
   }, [currentPlaceInfo, products, sellers]);
@@ -127,7 +131,9 @@ export const PlacesView: React.FC = () => {
           {/* Grid of Places of Market — 100% Vivid Full-Color Photos */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
             {activePlaces.map((place, index) => {
-              const count = products.filter((p) => p.placeSlug === place.slug).length;
+              const count = products.filter(
+                (p) => isProductPubliclyVisible(p) && p.placeSlug === place.slug
+              ).length;
               return (
                 <m.article
                   key={place.slug}

@@ -33,6 +33,20 @@ import {
   playChatNotificationSound,
   unlockChatAudio,
 } from '../utils/chatSound';
+import { isSupabaseConfigured } from '../lib/supabase';
+import {
+  deduplicateProducts,
+  deleteProductInSupabase,
+  fetchPlacesFromSupabase,
+  fetchProductsFromSupabase,
+  sortProductsByNewest,
+  subscribeToProductsRealtime,
+  SyncResult,
+  updateProductStockInSupabase,
+  upsertPlaceInSupabase,
+  upsertProductInList,
+  upsertProductInSupabase,
+} from '../lib/productsRepository';
 
 interface AppContextType {
   currentView: string;
@@ -73,9 +87,12 @@ interface AppContextType {
   toggleFavoriteAuction: (auctionId: string) => void;
 
   // Products & Seller
-  addProduct: (productOmitId: Omit<Product, 'id' | 'createdAt'>) => void;
-  updateProduct: (product: Product) => void;
-  deleteProduct: (productId: string) => void;
+  refreshProducts: () => Promise<void>;
+  addProduct: (
+    productOmitId: Omit<Product, 'id' | 'createdAt'>
+  ) => Promise<SyncResult<Product>>;
+  updateProduct: (product: Product) => Promise<SyncResult<Product>>;
+  deleteProduct: (productId: string) => Promise<SyncResult>;
   activateSellerAccount: (storeName: string, storeLocation: string) => void;
 
   // Places Management (Admin)
@@ -347,11 +364,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [scrollToPageTop]);
 
   const [places, setPlaces] = useState<PlaceOfMarketInfo[]>(() =>
-    safeReadStorage<PlaceOfMarketInfo[]>('jam_places_v2', PLACES_OF_MARKET)
+    safeReadStorage<PlaceOfMarketInfo[]>(
+      isSupabaseConfigured ? 'jam_places_supabase_cache_v1' : 'jam_places_v2',
+      PLACES_OF_MARKET
+    )
   );
 
   const [products, setProducts] = useState<Product[]>(() =>
-    safeReadStorage<Product[]>('jam_products_v2', INITIAL_PRODUCTS)
+    deduplicateProducts(
+      safeReadStorage<Product[]>(
+        isSupabaseConfigured ? 'jam_products_supabase_cache_v1' : 'jam_products_v2',
+        INITIAL_PRODUCTS
+      )
+    )
   );
 
   const [sellers, setSellers] = useState<Seller[]>(() =>
@@ -525,9 +550,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  // Sync LocalStorage safely
-  useEffect(() => { safeWriteStorage('jam_places_v2', places); }, [places]);
-  useEffect(() => { safeWriteStorage('jam_products_v2', products); }, [products]);
+  // Sync LocalStorage safely (separate cache keys in Supabase mode vs DEMO MODE)
+  useEffect(() => {
+    safeWriteStorage(
+      isSupabaseConfigured ? 'jam_places_supabase_cache_v1' : 'jam_places_v2',
+      places
+    );
+  }, [places]);
+  useEffect(() => {
+    safeWriteStorage(
+      isSupabaseConfigured ? 'jam_products_supabase_cache_v1' : 'jam_products_v2',
+      products
+    );
+  }, [products]);
   useEffect(() => { safeWriteStorage('jam_sellers_v2', sellers); }, [sellers]);
   useEffect(() => { safeWriteStorage('jam_auctions_v2', auctions); }, [auctions]);
   useEffect(() => { safeWriteStorage('jam_cart_v2', cart); }, [cart]);
@@ -540,6 +575,75 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => { safeWriteStorage('jam_auth_session_v3', currentUser); }, [currentUser]);
   useEffect(() => { safeWriteStorage('jam_chat_conversations_v1', conversationsState); }, [conversationsState]);
   useEffect(() => { safeWriteStorage('jam_chat_sound_v1', chatSoundEnabled); }, [chatSoundEnabled]);
+
+  const refreshProducts = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+
+    let alreadySeeded = false;
+    try {
+      alreadySeeded = localStorage.getItem('jam_supabase_products_seeded_v1') === '1';
+    } catch {
+      alreadySeeded = false;
+    }
+
+    const res = await fetchProductsFromSupabase({ seedIfEmpty: !alreadySeeded });
+    if (res.success && res.data) {
+      if (res.data.length > 0) {
+        try {
+          localStorage.setItem('jam_supabase_products_seeded_v1', '1');
+        } catch {
+          // Ignore storage access errors
+        }
+      }
+      setProducts(res.data);
+    } else if (res.error) {
+      console.error('[Jamaicaplace] Falha ao sincronizar produtos com Supabase:', res.error);
+    }
+  }, []);
+
+  // Sync shared catalog (Supabase Realtime + focus/visibility/view refresh)
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+
+    void refreshProducts();
+    void fetchPlacesFromSupabase().then((res) => {
+      if (res.success && res.data && res.data.length > 0) {
+        setPlaces(res.data);
+      }
+    });
+
+    const unsubscribeRealtime = subscribeToProductsRealtime({
+      onUpsert: (incomingProduct) => {
+        setProducts((prev) => sortProductsByNewest(upsertProductInList(prev, incomingProduct)));
+      },
+      onDelete: (deletedId) => {
+        setProducts((prev) => prev.filter((p) => p.id !== deletedId));
+      },
+    });
+
+    const handleFocusOrVisibility = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void refreshProducts();
+      }
+    };
+
+    window.addEventListener('focus', handleFocusOrVisibility);
+    document.addEventListener('visibilitychange', handleFocusOrVisibility);
+
+    return () => {
+      unsubscribeRealtime();
+      window.removeEventListener('focus', handleFocusOrVisibility);
+      document.removeEventListener('visibilitychange', handleFocusOrVisibility);
+    };
+  }, [refreshProducts]);
+
+  // Refresh catalog whenever entering marketplace or admin views
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    if (['admin', 'places', 'explore', 'sell', 'home'].includes(currentView)) {
+      void refreshProducts();
+    }
+  }, [currentView, refreshProducts]);
 
   // Auction lifecycle checker (scheduled -> active, active -> ended, payment deadline -> payment_expired)
   useEffect(() => {
@@ -727,25 +831,86 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(isFav ? 'Licitação removida dos favoritos' : 'Licitação guardada nos favoritos');
   };
 
-  const addProduct = (productData: Omit<Product, 'id' | 'createdAt'>) => {
-    const newProduct: Product = {
-      ...productData,
-      id: `prod-${Date.now()}`,
-      createdAt: new Date().toISOString().split('T')[0],
-    };
-    setProducts((prev) => [newProduct, ...prev]);
-    showToast('Artigo publicado com sucesso!');
-  };
+  const addProduct = useCallback(
+    async (
+      productData: Omit<Product, 'id' | 'createdAt'>
+    ): Promise<SyncResult<Product>> => {
+      const uniqueSuffix = Math.random().toString(36).slice(2, 7);
+      const newProduct: Product = {
+        ...productData,
+        id: `prod-${Date.now()}-${uniqueSuffix}`,
+        createdAt: new Date().toISOString(),
+        status: productData.status ?? 'published',
+        active: productData.active ?? true,
+      };
 
-  const updateProduct = (updated: Product) => {
-    setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-    showToast('Artigo atualizado.');
-  };
+      if (isSupabaseConfigured) {
+        const res = await upsertProductInSupabase(newProduct);
+        if (!res.success || !res.data) {
+          console.error('[Jamaicaplace] Erro ao guardar artigo no Supabase:', res.error);
+          showToast(
+            'Não foi possível sincronizar o artigo com o servidor. Verifique a ligação e tente novamente.'
+          );
+          return { success: false, error: res.error || 'Falha ao guardar no Supabase.' };
+        }
+        const savedProduct = res.data;
+        setProducts((prev) => sortProductsByNewest(upsertProductInList(prev, savedProduct)));
+        showToast('Artigo publicado com sucesso!');
+        return { success: true, data: savedProduct };
+      }
 
-  const deleteProduct = (productId: string) => {
-    setProducts((prev) => prev.filter((p) => p.id !== productId));
-    showToast('Artigo removido.');
-  };
+      setProducts((prev) => sortProductsByNewest(upsertProductInList(prev, newProduct)));
+      showToast('Artigo publicado com sucesso!');
+      return { success: true, data: newProduct };
+    },
+    [showToast]
+  );
+
+  const updateProduct = useCallback(
+    async (updated: Product): Promise<SyncResult<Product>> => {
+      const normalized: Product = {
+        ...updated,
+        status: updated.status ?? 'published',
+        active: updated.active ?? true,
+      };
+
+      if (isSupabaseConfigured) {
+        const res = await upsertProductInSupabase(normalized);
+        if (!res.success || !res.data) {
+          console.error('[Jamaicaplace] Erro ao atualizar artigo no Supabase:', res.error);
+          showToast('Erro ao atualizar o artigo no servidor.');
+          return { success: false, error: res.error || 'Falha ao atualizar no Supabase.' };
+        }
+        const savedProduct = res.data;
+        setProducts((prev) => sortProductsByNewest(upsertProductInList(prev, savedProduct)));
+        showToast('Artigo atualizado.');
+        return { success: true, data: savedProduct };
+      }
+
+      setProducts((prev) => sortProductsByNewest(upsertProductInList(prev, normalized)));
+      showToast('Artigo atualizado.');
+      return { success: true, data: normalized };
+    },
+    [showToast]
+  );
+
+  const deleteProduct = useCallback(
+    async (productId: string): Promise<SyncResult> => {
+      if (isSupabaseConfigured) {
+        const res = await deleteProductInSupabase(productId);
+        if (!res.success) {
+          console.error('[Jamaicaplace] Erro ao remover artigo no Supabase:', res.error);
+          showToast('Erro ao remover o artigo do servidor.');
+          return { success: false, error: res.error || 'Falha ao remover no Supabase.' };
+        }
+      }
+
+      setProducts((prev) => prev.filter((p) => p.id !== productId));
+      showToast('Artigo removido.');
+      return { success: true };
+    },
+    [showToast]
+  );
 
   const activateSellerAccount = (storeName: string, storeLocation: string) => {
     setCurrentUser((prev) => ({
@@ -792,17 +957,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const addPlace = (place: Omit<PlaceOfMarketInfo, 'order'>) => {
-    setPlaces((prev) => [...prev, { ...place, order: prev.length + 1 }]);
+    setPlaces((prev) => {
+      const nextPlace: PlaceOfMarketInfo = { ...place, order: prev.length + 1 };
+      if (isSupabaseConfigured) {
+        void upsertPlaceInSupabase(nextPlace);
+      }
+      return [...prev, nextPlace];
+    });
     showToast(`Place "${place.name}" criado.`);
   };
 
   const updatePlace = (updated: PlaceOfMarketInfo) => {
     setPlaces((prev) => prev.map((p) => (p.slug === updated.slug ? updated : p)));
+    if (isSupabaseConfigured) {
+      void upsertPlaceInSupabase(updated);
+    }
     showToast(`Place "${updated.name}" atualizado.`);
   };
 
   const togglePlaceActive = (slug: PlaceSlug) => {
-    setPlaces((prev) => prev.map((p) => (p.slug === slug ? { ...p, active: !p.active } : p)));
+    setPlaces((prev) =>
+      prev.map((p) => {
+        if (p.slug !== slug) return p;
+        const toggled = { ...p, active: !p.active };
+        if (isSupabaseConfigured) {
+          void upsertPlaceInSupabase(toggled);
+        }
+        return toggled;
+      })
+    );
   };
 
   const createAuction = (auctionData: Omit<Auction, 'id' | 'currentBid' | 'bidsCount' | 'createdAt' | 'bids'>) => {
@@ -970,7 +1153,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       prev.map((prod) => {
         const bought = cart.find((c) => c.product.id === prod.id);
         if (bought) {
-          return { ...prod, stock: Math.max(0, prod.stock - bought.quantity) };
+          const nextStock = Math.max(0, prod.stock - bought.quantity);
+          if (isSupabaseConfigured) {
+            void updateProductStockInSupabase(prod.id, nextStock);
+          }
+          return { ...prod, stock: nextStock };
         }
         return prod;
       })
@@ -1114,6 +1301,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Sync chat conversations & mute preference across browser tabs
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
+      if (!isSupabaseConfigured && event.key === 'jam_products_v2' && event.newValue) {
+        try {
+          const parsedProducts = JSON.parse(event.newValue) as Product[];
+          if (Array.isArray(parsedProducts)) {
+            setProducts(sortProductsByNewest(deduplicateProducts(parsedProducts)));
+          }
+        } catch {
+          // Ignore malformed value
+        }
+      }
+      if (!isSupabaseConfigured && event.key === 'jam_places_v2' && event.newValue) {
+        try {
+          const parsedPlaces = JSON.parse(event.newValue) as PlaceOfMarketInfo[];
+          if (Array.isArray(parsedPlaces)) {
+            setPlaces(parsedPlaces);
+          }
+        } catch {
+          // Ignore malformed value
+        }
+      }
       if (event.key === 'jam_chat_sound_v1' && event.newValue) {
         try {
           setChatSoundEnabled(Boolean(JSON.parse(event.newValue)));
@@ -1736,6 +1943,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         clearCart,
         toggleFavorite,
         toggleFavoriteAuction,
+        refreshProducts,
         addProduct,
         updateProduct,
         deleteProduct,

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { OrderStatus } from '../types';
 import { OptimizedImage } from './OptimizedImage';
@@ -26,6 +26,7 @@ export const AdminView: React.FC = () => {
     addPlace,
     togglePlaceActive,
     products,
+    refreshProducts,
     deleteProduct,
     auctions,
     updateAuctionStatus,
@@ -37,6 +38,12 @@ export const AdminView: React.FC = () => {
 
   const [tab, setTab] = useState<AdminTab>('overview');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (userRole === 'admin' && (tab === 'overview' || tab === 'products')) {
+      void refreshProducts();
+    }
+  }, [userRole, tab, refreshProducts]);
 
   // New Place Form
   const [newPlaceName, setNewPlaceName] = useState('');
@@ -268,9 +275,19 @@ export const AdminView: React.FC = () => {
                     className="w-14 h-14 rounded-xl object-cover shrink-0"
                   />
                   <div className="min-w-0">
-                    <h3 className="font-sans text-sm font-bold text-primary truncate">
-                      {prod.title}
-                    </h3>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <h3 className="font-sans text-sm font-bold text-primary truncate">
+                        {prod.title}
+                      </h3>
+                      {(prod.active === false ||
+                        (prod.status &&
+                          prod.status !== 'published' &&
+                          prod.status !== 'approved')) && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 font-sans text-[10px] font-bold shrink-0">
+                          {prod.status || 'inativo'}
+                        </span>
+                      )}
+                    </div>
                     <p className="font-sans text-xs text-secondary">
                       {prod.sellerName} •{' '}
                       <strong className="text-[#FF7900] tabular-nums">
@@ -285,7 +302,7 @@ export const AdminView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        deleteProduct(prod.id);
+                        void deleteProduct(prod.id);
                         setConfirmDeleteId(null);
                       }}
                       className="h-9 px-3.5 rounded-xl bg-red-600 font-sans text-xs font-bold text-white inline-flex items-center gap-1.5"
