@@ -24,8 +24,6 @@ export const AuthGateModal: React.FC = () => {
     loginAsDemoUser,
   } = useApp();
 
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -47,14 +45,12 @@ export const AuthGateModal: React.FC = () => {
     }
 
     if (authModalMode === 'register') {
-      const res = await registerAccount({ name, email, phone }, password);
+      const res = await registerAccount({ email }, password);
       if (!res.success) {
         setError(res.message);
         return;
       }
       setSuccessMessage(res.message);
-      setName('');
-      setPhone('');
       setEmail('');
       setPassword('');
     } else {
@@ -168,34 +164,9 @@ export const AuthGateModal: React.FC = () => {
 
               <form onSubmit={handleSubmit} className="space-y-3.5">
                 {authModalMode === 'register' && (
-                  <>
-                    <div>
-                      <label className="block font-sans text-xs font-bold text-secondary mb-1">
-                        Nome Completo *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="Ex: Ana Paula Costa"
-                        className="w-full h-11 px-3.5 rounded-xl bg-surface-secondary border border-theme font-sans text-sm text-primary placeholder:text-muted focus:outline-none focus:border-[#FF7900]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-sans text-xs font-bold text-secondary mb-1">
-                        Telemóvel *
-                      </label>
-                      <input
-                        type="tel"
-                        required
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="+244 923 000 000"
-                        className="w-full h-11 px-3.5 rounded-xl bg-surface-secondary border border-theme font-sans text-sm text-primary placeholder:text-muted focus:outline-none focus:border-[#FF7900]"
-                      />
-                    </div>
-                  </>
+                  <p className="font-sans text-xs text-secondary">
+                    Cria a tua conta com email e palavra-passe. O nome e o contacto podem ser adicionados depois, no perfil.
+                  </p>
                 )}
 
                 <div>
