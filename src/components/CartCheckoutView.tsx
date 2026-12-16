@@ -65,7 +65,7 @@ export const CartCheckoutView: React.FC = () => {
     if (!email && currentUser.email) setEmail(currentUser.email);
   }, [currentUser.isAuthenticated, currentUser.name, currentUser.phone, currentUser.email, customerName, phone, email]);
 
-  const handlePlaceOrder = (e: React.FormEvent) => {
+  const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
@@ -78,7 +78,7 @@ export const CartCheckoutView: React.FC = () => {
       return;
     }
 
-    const res = createOrder({
+    const res = await createOrder({
       userId: currentUser.id,
       customerName: customerName.trim(),
       email: email.trim(),

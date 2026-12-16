@@ -239,14 +239,14 @@ const AuctionDetailModal: React.FC<AuctionDetailModalProps> = ({ auction, onClos
     (auction.status === 'ENDED' || auction.status === 'PAYMENT_PENDING') &&
     auction.winnerId === currentUser.id;
 
-  const handleBidSubmit = (e: React.FormEvent) => {
+  const handleBidSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const numeric = Number(bidAmount);
     if (Number.isNaN(numeric)) {
       setFeedback({ type: 'err', text: 'Indique um valor numérico válido.' });
       return;
     }
-    const res = placeBid(auction.id, numeric);
+    const res = await placeBid(auction.id, numeric);
     setFeedback({ type: res.success ? 'ok' : 'err', text: res.message });
   };
 
@@ -622,12 +622,12 @@ export const AuctionsView: React.FC = () => {
     }
   };
 
-  const handleCreateAuction = (e: React.FormEvent) => {
+  const handleCreateAuction = async (e: React.FormEvent) => {
     e.preventDefault();
     const linked = products.find((p) => p.id === linkedProductId);
     const now = Date.now();
     const durMs = Math.max(1, Number(durationHours) || 24) * 3600000;
-    createAuction({
+    await createAuction({
       title: title.trim(),
       description: description.trim(),
       category,

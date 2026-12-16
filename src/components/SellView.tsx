@@ -349,10 +349,10 @@ export const SellView: React.FC = () => {
           <section className="max-w-3xl mx-auto">
             {!currentUser.isSellerActive ? (
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
                   if (!storeNameInput.trim()) return;
-                  activateSellerAccount(storeNameInput.trim(), storeLocationInput.trim() || 'Luanda');
+                  await activateSellerAccount(storeNameInput.trim(), storeLocationInput.trim() || 'Luanda');
                 }}
                 className="p-6 sm:p-8 rounded-2xl bg-surface border border-theme space-y-5"
               >

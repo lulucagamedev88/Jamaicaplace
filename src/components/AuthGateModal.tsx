@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
+import { isSupabaseConfigured } from '../lib/supabase';
 import { AnimatePresence, m } from 'motion/react';
 import {
   X,
@@ -33,17 +34,17 @@ export const AuthGateModal: React.FC = () => {
     setError(null);
   }, [authModalMode, authModalOpen]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    if (password.length < 6) {
-      setError('A palavra-passe deve ter pelo menos 6 caracteres.');
+    if (password.length < 8) {
+      setError('A palavra-passe deve ter pelo menos 8 caracteres.');
       return;
     }
 
     if (authModalMode === 'register') {
-      const res = registerAccount({ name, email, phone });
+      const res = await registerAccount({ name, email, phone }, password);
       if (!res.success) {
         setError(res.message);
         return;
@@ -53,7 +54,7 @@ export const AuthGateModal: React.FC = () => {
       setEmail('');
       setPassword('');
     } else {
-      const res = loginWithEmail(email);
+      const res = await loginWithEmail(email, password);
       if (!res.success) {
         setError(res.message);
         return;
@@ -207,10 +208,10 @@ export const AuthGateModal: React.FC = () => {
                   <input
                     type="password"
                     required
-                    minLength={6}
+                    minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Mínimo 6 caracteres"
+                    placeholder="Mínimo 8 caracteres"
                     className="w-full h-11 px-3.5 rounded-xl bg-surface-secondary border border-theme font-sans text-sm text-primary placeholder:text-muted focus:outline-none focus:border-[#FF7900]"
                   />
                 </div>
@@ -240,7 +241,7 @@ export const AuthGateModal: React.FC = () => {
               </form>
 
               {/* Quick Demo Account Shortcut */}
-              <div className="pt-3 border-t border-theme space-y-2.5">
+              {!isSupabaseConfigured && <div className="pt-3 border-t border-theme space-y-2.5">
                 <button
                   type="button"
                   onClick={() => loginAsDemoUser()}
@@ -273,7 +274,7 @@ export const AuthGateModal: React.FC = () => {
                     Continuar como visitante
                   </button>
                 </div>
-              </div>
+              </div>}
             </div>
           </m.div>
         </m.div>
