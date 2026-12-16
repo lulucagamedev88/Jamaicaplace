@@ -21,7 +21,6 @@ type AdminTab = 'overview' | 'places' | 'products' | 'auctions' | 'orders';
 export const AdminView: React.FC = () => {
   const {
     userRole,
-    setUserRole,
     places,
     addPlace,
     togglePlaceActive,
@@ -58,23 +57,17 @@ export const AdminView: React.FC = () => {
           Acesso Restrito ao Administrador
         </h1>
         <p className="font-sans text-sm text-secondary">
-          Ativa o perfil de Administrador para gerir Places of Market, produtos, licitações e encomendas.
+          Esta área é exclusiva para contas previamente autorizadas pela equipa do Jamaica Place. Inicia sessão com uma conta administrativa; não é possível criar ou activar privilégios nesta página.
         </p>
         <div className="flex justify-center gap-3">
-          <button
-            type="button"
-            onClick={() => setUserRole('admin')}
-            className="btn-accent px-5 py-2.5 rounded-xl text-sm"
-          >
-            Ativar Modo Admin
-          </button>
           <button
             type="button"
             onClick={() => setCurrentView('home')}
             className="px-5 py-2.5 rounded-xl bg-surface-secondary border border-theme font-sans text-sm font-bold text-primary"
           >
-            Voltar ao Início
+            Ir para a plataforma pública
           </button>
+
         </div>
       </div>
     );
