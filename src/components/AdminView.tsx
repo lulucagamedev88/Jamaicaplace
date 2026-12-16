@@ -382,9 +382,9 @@ export const AdminView: React.FC = () => {
         )}
 
         {/* PRODUCTS MODERATION */}
-        {tab === 'products' && (
+        {tab === 'products' && canViewArea('products.view', 'products.manage') && (
           <div className="space-y-4">
-            <form onSubmit={async (event) => {
+            {hasPermission('products.manage') && <form onSubmit={async (event) => {
               event.preventDefault();
               if (!newProductTitle.trim() || Number(newProductPrice) <= 0) return;
               setIsCreatingProduct(true);
@@ -421,7 +421,7 @@ export const AdminView: React.FC = () => {
               <div className="sm:col-span-2 lg:col-span-4 flex items-end">
                 <button type="submit" disabled={isCreatingProduct} className="btn-accent min-h-10 px-5 rounded-xl text-sm font-bold">{isCreatingProduct ? 'A publicar...' : 'Criar venda oficial'}</button>
               </div>
-            </form>
+            </form>}
             <div className="space-y-3">
             {products.map((prod) => (
               <div
@@ -460,7 +460,7 @@ export const AdminView: React.FC = () => {
                     </p>
                   </div>
                 </div>
-                {confirmDeleteId === prod.id ? (
+                {hasPermission('products.manage') && (confirmDeleteId === prod.id ? (
                   <div className="flex items-center gap-2 self-start sm:self-center">
                     <button
                       type="button"
@@ -490,7 +490,7 @@ export const AdminView: React.FC = () => {
                     <Trash2 className="w-3.5 h-3.5" />
                     Remover
                   </button>
-                )}
+                ))}
               </div>
             ))}
             </div>
@@ -498,9 +498,9 @@ export const AdminView: React.FC = () => {
         )}
 
         {/* AUCTIONS MANAGEMENT */}
-        {tab === 'auctions' && (
+        {tab === 'auctions' && canViewArea('auctions.view', 'auctions.manage') && (
           <div className="space-y-4">
-            <form onSubmit={handleCreateAuction} className="p-5 rounded-2xl bg-surface border border-theme space-y-4">
+            {hasPermission('auctions.manage') && <form onSubmit={handleCreateAuction} className="p-5 rounded-2xl bg-surface border border-theme space-y-4">
               <div>
                 <h2 className="font-sans text-base font-bold text-primary flex items-center gap-2">
                   <Plus className="w-4 h-4 text-[#FF7900]" />
@@ -576,7 +576,7 @@ export const AdminView: React.FC = () => {
                   {isCreatingAuction ? 'A criar licitação...' : 'Publicar licitação'}
                 </button>
               </div>
-            </form>
+            </form>}
 
             <div className="space-y-3">
             {auctions.map((auc) => (
@@ -598,7 +598,7 @@ export const AdminView: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
+                {hasPermission('auctions.manage') && <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => updateAuctionStatus(auc.id, 'ACTIVE')}
@@ -623,7 +623,7 @@ export const AdminView: React.FC = () => {
                     <Ban className="w-3.5 h-3.5" />
                     Cancelar
                   </button>
-                </div>
+                </div>}
               </div>
             ))}
             {auctions.length === 0 && (
@@ -636,7 +636,7 @@ export const AdminView: React.FC = () => {
         )}
 
         {/* ORDERS MANAGEMENT */}
-        {tab === 'orders' && (
+        {tab === 'orders' && canViewArea('orders.view', 'orders.manage') && (
           <div className="space-y-4">
             {orders.map((ord) => (
               <div
@@ -663,7 +663,7 @@ export const AdminView: React.FC = () => {
                     <span className="text-secondary">
                       Vendedor: <strong className="text-primary">{sub.sellerName}</strong>
                     </span>
-                    <select
+                    {hasPermission('orders.manage') ? <select
                       value={sub.status}
                       onChange={(e) =>
                         updateOrderStatus(ord.id, sub.sellerId, e.target.value as OrderStatus)
@@ -676,7 +676,7 @@ export const AdminView: React.FC = () => {
                       <option value="enviado">Enviado</option>
                       <option value="entregue">Entregue</option>
                       <option value="cancelado">Cancelado</option>
-                    </select>
+                    </select> : <span className="text-xs text-secondary">{sub.status}</span>}
                   </div>
                 ))}
               </div>
