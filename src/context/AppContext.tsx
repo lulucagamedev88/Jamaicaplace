@@ -1826,13 +1826,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const name = input.name.trim(), email = input.email.trim().toLowerCase(), phone = input.phone.trim();
       if (!name || !email || !phone || password.length < 8) return { success: false, message: 'Preenche todos os campos e utiliza uma palavra-passe com pelo menos 8 caracteres.' };
       if (isSupabaseConfigured && supabase) {
-        const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { full_name: name, phone }, emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined } });
+        const currentOrigin = typeof window !== 'undefined' ? window.location.origin : undefined;
+        const isLocalOrigin = Boolean(currentOrigin && /^https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/i.test(currentOrigin));
+        const emailRedirectTo = isLocalOrigin ? 'https://jamaicaplace.rg-vando.workers.dev' : currentOrigin;
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: { full_name: name, phone },
+            emailRedirectTo,
+          },
+        });
         if (error) return { success: false, message: error.message };
         if (data.session?.user) {
-          try { await handleSupabaseSession(data.session.user, `Conta criada! Bem-vindo(a), ${name}`); }
-          catch (e) { return { success: false, message: e instanceof Error ? e.message : 'Não foi possível carregar o perfil.' }; }
-        } else { setAuthModalOpen(false); showToast('Conta criada. Confirma o teu endereço de email para iniciar sessão.'); }
-        return { success: true, message: 'Conta criada com sucesso.' };
+          try {
+            await handleSupabaseSession(data.session.user, `Conta criada! Bem-vindo(a), ${name}`);
+          } catch (e) {
+            return { success: false, message: e instanceof Error ? e.message : 'Não foi possível carregar o perfil.' };
+          }
+          return { success: true, message: 'Conta criada e sessão iniciada com sucesso.' };
+        }
+        showToast('Conta criada. Enviámos um email de confirmação. Confirma o endereço para poderes iniciar sessão.');
+        return {
+          success: true,
+          message: 'A tua conta foi criada. Enviámos um email de confirmação. Abre a tua caixa de entrada (e verifica Spam/Lixo Eletrónico) e confirma o endereço antes de iniciares sessão.',
+        };
       }
       const exists = accounts.some((item) => item.email.toLowerCase() === email);
       if (exists) return { success: false, message: 'Já existe uma conta com este email. Usa "Iniciar Sessão".' };
