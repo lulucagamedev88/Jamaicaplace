@@ -99,10 +99,10 @@ const DeferredOverlays: React.FC = () => {
 const MainContent: React.FC = () => {
   const { currentView, toastMessage, setCurrentView, currentUser } = useApp();
   const routeInitialized = useRef(false);
-  const initialAdminPath = useRef(typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '')
+  const initialAdminPath = useRef(typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/admin');
 
   useEffect(() => {
-    const isAdminPath = window.location.pathname.replace(/\/+$/, '')
+    const isAdminPath = window.location.pathname.replace(/\/+$/, '') === '/admin';
     if (!routeInitialized.current) {
       routeInitialized.current = true;
       if (initialAdminPath.current && currentView !== 'admin') setCurrentView('admin');
@@ -116,7 +116,7 @@ const MainContent: React.FC = () => {
   }, [currentView, currentUser.role, setCurrentView]);
 
   useEffect(() => {
-    const onPopState = () => setCurrentView(window.location.pathname.replace(/\/+$/, '')
+    const onPopState = () => setCurrentView(currentUser.role === 'admin' || window.location.pathname.replace(/\/+$/, '') === '/admin' ? 'admin' : 'home');
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, [currentUser.role, setCurrentView]);
