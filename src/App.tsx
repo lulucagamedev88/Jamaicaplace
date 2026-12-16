@@ -116,7 +116,7 @@ const MainContent: React.FC = () => {
     const onPopState = () => setCurrentView(window.location.pathname.replace(/\/+$/, '') === '/admin' ? 'admin' : 'home');
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [currentUser.role, setCurrentView]);
+  }, [setCurrentView]);
   const { online } = useNetworkProfile();
 
   useEffect(() => {
