@@ -265,7 +265,19 @@ export const AdminTeamView: React.FC = () => {
 
     resetForm();
     await refresh();
-    showToast('Convite registado. A confirmação do email indicado ativa automaticamente o acesso da equipa.');
+
+    const { data: inviteEmailResult, error: inviteEmailError } = await supabase.functions.invoke('admin-team-invite', {
+      body: { email: normalizedEmail, jobTitle: normalizedTitle },
+    });
+
+    if (inviteEmailError) {
+      showToast('Convite guardado, mas o email não foi enviado: ' + inviteEmailError.message);
+      return;
+    }
+
+    showToast(typeof inviteEmailResult?.message === 'string'
+      ? inviteEmailResult.message
+      : 'Convite registado. A confirmação do email ativa o acesso administrativo.');
   };
 
   const beginEdit = (member: TeamMember) => {
