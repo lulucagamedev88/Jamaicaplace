@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "build:admin": "tsc --noEmit && vite build --mode admin",
     "preview": "vite preview",
-    "clean": "rm -rf dist android/app/build",
+    "clean": "rm -rf dist dist-admin android/app/build",
     "lint": "tsc --noEmit",
     "cap:sync": "npm run build && npx cap sync android",
     "cap:android": "npx cap open android"
