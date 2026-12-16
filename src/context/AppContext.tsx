@@ -1137,13 +1137,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addReview = (reviewData: Omit<UserReview, 'id' | 'date'>) => {
     const newReview: UserReview = { ...reviewData, id: `rev-${Date.now()}`, date: new Date().toISOString().split('T')[0] };
-    if (isSupabaseConfigured && supabase && currentUser.isAuthenticated) {
-      void supabase.from('product_reviews').upsert({
+    const client = supabase;
+    if (isSupabaseConfigured && client && currentUser.isAuthenticated) {
+      void client.from('product_reviews').upsert({
         product_id: reviewData.productId, user_id: currentUser.id, user_name: reviewData.userName,
         rating: reviewData.rating, comment: reviewData.comment || '',
       }, { onConflict: 'product_id,user_id' }).then(({ error }) => {
         if (error) showToast('Não foi possível guardar a avaliação no servidor: ' + error.message);
-        else void supabase.from('product_reviews').select('*').eq('product_id', reviewData.productId).order('created_at', { ascending: false }).then(({ data }) => {
+        else void client.from('product_reviews').select('*').eq('product_id', reviewData.productId).order('created_at', { ascending: false }).then(({ data }) => {
           if (data) setReviews((prev) => [
             ...prev.filter((item) => item.productId !== reviewData.productId),
             ...data.map((item) => ({ id: String(item.id), productId: String(item.product_id), userId: String(item.user_id),
