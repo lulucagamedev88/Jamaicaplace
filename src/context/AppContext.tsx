@@ -1826,9 +1826,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const name = input.name.trim(), email = input.email.trim().toLowerCase(), phone = input.phone.trim();
       if (!name || !email || !phone || password.length < 8) return { success: false, message: 'Preenche todos os campos e utiliza uma palavra-passe com pelo menos 8 caracteres.' };
       if (isSupabaseConfigured && supabase) {
-        const currentOrigin = typeof window !== 'undefined' ? window.location.origin : undefined;
-        const isLocalOrigin = currentOrigin ? ['localhost', '127.0.0.1'].includes(new URL(currentOrigin).hostname) : false;
-        const emailRedirectTo = isLocalOrigin ? 'https://jamaicaplace.rg-vando.workers.dev' : currentOrigin;
+        // Always send confirmation links back to the public production website.
+        // Do not use window.location.origin here: registrations from localhost,
+        // preview deployments, or embedded app webviews must not generate dead links.
+        const emailRedirectTo = 'https://jamaicaplace.rg-vando.workers.dev';
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
