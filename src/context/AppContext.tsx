@@ -1827,7 +1827,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!name || !email || !phone || password.length < 8) return { success: false, message: 'Preenche todos os campos e utiliza uma palavra-passe com pelo menos 8 caracteres.' };
       if (isSupabaseConfigured && supabase) {
         const currentOrigin = typeof window !== 'undefined' ? window.location.origin : undefined;
-        const isLocalOrigin = Boolean(currentOrigin && /^https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/i.test(currentOrigin));
+        const isLocalOrigin = currentOrigin ? ['localhost', '127.0.0.1'].includes(new URL(currentOrigin).hostname) : false;
         const emailRedirectTo = isLocalOrigin ? 'https://jamaicaplace.rg-vando.workers.dev' : currentOrigin;
         const { data, error } = await supabase.auth.signUp({
           email,
