@@ -2,6 +2,7 @@
 -- The first confirmed administrator becomes the immutable platform owner.
 
 create schema if not exists private;
+grant usage on schema private to authenticated;
 
 create table if not exists public.admin_team_members (
   user_id uuid primary key references public.profiles(id) on delete cascade,
