@@ -67,6 +67,9 @@ jobs:
         run: bun install
 
       - name: Build web application
+        env:
+          VITE_SUPABASE_URL: https://pgeosissyjngwdmcugbd.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_7lD_BDsvgZXMDZiOLvcP9Q_vKNGyAGZ' }}
         run: bun run build
 
       - name: Sync Capacitor Android project
