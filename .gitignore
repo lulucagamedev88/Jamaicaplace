@@ -6,6 +6,7 @@ node_modules/
 # Builds & caches
 build/
 dist/
+dist-admin/
 dist-ssr/
 coverage/
 *.local

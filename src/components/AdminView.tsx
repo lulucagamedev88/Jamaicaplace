@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { OrderStatus } from '../types';
+import { AdminTeamView } from './AdminTeamView';
 import { OptimizedImage } from './OptimizedImage';
 import {
   Shield,
@@ -17,7 +18,7 @@ import {
   LogOut,
 } from 'lucide-react';
 
-type AdminTab = 'overview' | 'places' | 'products' | 'auctions' | 'orders';
+type AdminTab = 'overview' | 'places' | 'products' | 'auctions' | 'orders' | 'team';
 
 export const AdminView: React.FC = () => {
   const {
@@ -76,6 +77,27 @@ export const AdminView: React.FC = () => {
   const [newPlaceName, setNewPlaceName] = useState('');
   const [newPlaceTagline, setNewPlaceTagline] = useState('');
   const [newPlaceSellTagline, setNewPlaceSellTagline] = useState('');
+
+  const isPlatformOwner = Boolean(currentUser.isPlatformOwner);
+  const hasPermission = (permission: string) =>
+    isPlatformOwner || Boolean(currentUser.adminPermissions?.includes(permission));
+  const canViewArea = (viewPermission: string, managePermission: string) =>
+    hasPermission(viewPermission) || hasPermission(managePermission);
+
+  const availableTabs: { id: AdminTab; label: string }[] = [
+    { id: 'overview', label: 'Resumo' },
+    ...(canViewArea('places.view', 'places.manage') ? [{ id: 'places' as const, label: 'Places (' + places.length + ')' }] : []),
+    ...(canViewArea('products.view', 'products.manage') ? [{ id: 'products' as const, label: 'Produtos (' + products.length + ')' }] : []),
+    ...(canViewArea('auctions.view', 'auctions.manage') ? [{ id: 'auctions' as const, label: 'Quem Dá Mais? (' + auctions.length + ')' }] : []),
+    ...(canViewArea('orders.view', 'orders.manage') ? [{ id: 'orders' as const, label: 'Pedidos (' + orders.length + ')' }] : []),
+    ...(isPlatformOwner ? [{ id: 'team' as const, label: 'Equipa ADM' }] : []),
+  ];
+
+  useEffect(() => {
+    if (!availableTabs.some((item) => item.id === tab)) {
+      setTab(availableTabs[0]?.id || 'overview');
+    }
+  }, [tab, currentUser.adminPermissions, currentUser.isPlatformOwner]);
 
   if (userRole !== 'admin') {
     const isAuthenticated = currentUser.isAuthenticated;
@@ -224,17 +246,10 @@ export const AdminView: React.FC = () => {
 
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-secondary mr-2">{currentUser.email}</span>
-            <a href="/" className="h-9 px-3 rounded-xl border border-theme bg-surface-secondary text-xs font-bold inline-flex items-center">Plataforma pública</a>
+            {currentUser.adminJobTitle && <span className="text-[11px] text-[#FF7900] font-semibold">{currentUser.adminJobTitle}</span>}
+            <a href="https://jamaicaplace.rg-vando.workers.dev/" className="h-9 px-3 rounded-xl border border-theme bg-surface-secondary text-xs font-bold inline-flex items-center">Plataforma pública</a>
             <button type="button" onClick={logoutUser} className="h-9 px-3 rounded-xl border border-theme bg-surface-secondary text-xs font-bold inline-flex items-center gap-1.5"><LogOut className="w-3.5 h-3.5" />Sair</button>
-            {(
-              [
-                { id: 'overview', label: 'Resumo' },
-                { id: 'places', label: `Places (${places.length})` },
-                { id: 'products', label: `Produtos (${products.length})` },
-                { id: 'auctions', label: `Quem Dá Mais? (${auctions.length})` },
-                { id: 'orders', label: `Pedidos (${orders.length})` },
-              ] as { id: AdminTab; label: string }[]
-            ).map((t) => (
+            {availableTabs.map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -259,15 +274,17 @@ export const AdminView: React.FC = () => {
                 label: 'Places Ativos',
                 value: places.filter((p) => p.active).length,
                 icon: LayoutGrid,
+                permission: 'places.view',
               },
-              { label: 'Produtos Publicados', value: products.length, icon: Package },
+              { label: 'Produtos Publicados', value: products.length, icon: Package, permission: 'products.view' },
               {
                 label: 'Licitações Ativas',
                 value: auctions.filter((a) => a.status === 'ACTIVE').length,
                 icon: Gavel,
+                permission: 'auctions.view',
               },
-              { label: 'Pedidos Registados', value: orders.length, icon: ShoppingBag },
-            ].map((stat) => {
+              { label: 'Pedidos Registados', value: orders.length, icon: ShoppingBag, permission: 'orders.view' },
+            ].filter((stat) => !('permission' in stat) || hasPermission(stat.permission)).map((stat) => {
               const Icon = stat.icon;
               return (
                 <div
@@ -290,9 +307,9 @@ export const AdminView: React.FC = () => {
         )}
 
         {/* PLACES MANAGEMENT */}
-        {tab === 'places' && (
+        {tab === 'places' && canViewArea('places.view', 'places.manage') && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <form
+            {hasPermission('places.manage') && <form
               onSubmit={handleAddPlace}
               className="lg:col-span-4 p-5 rounded-2xl bg-surface border border-theme space-y-4"
             >
@@ -326,9 +343,9 @@ export const AdminView: React.FC = () => {
               <button type="submit" className="btn-accent w-full min-h-[42px] rounded-xl text-sm">
                 Adicionar Place
               </button>
-            </form>
+            </form>}
 
-            <div className="lg:col-span-8 space-y-3">
+            <div className={hasPermission('places.manage') ? 'lg:col-span-8 space-y-3' : 'lg:col-span-12 space-y-3'}>
               {places.map((pl) => (
                 <div
                   key={pl.slug}
@@ -350,14 +367,14 @@ export const AdminView: React.FC = () => {
                     <p className="font-sans text-xs text-secondary mt-0.5">{pl.tagline}</p>
                   </div>
 
-                  <button
+                  {hasPermission('places.manage') && <button
                     type="button"
                     onClick={() => togglePlaceActive(pl.slug)}
                     className="h-9 px-3.5 rounded-xl bg-surface-secondary border border-theme hover:border-[#FF7900] font-sans text-xs font-bold text-primary inline-flex items-center gap-1.5 self-start sm:self-center"
                   >
                     <Power className="w-3.5 h-3.5 text-[#FF7900]" />
                     {pl.active ? 'Desativar' : 'Ativar'}
-                  </button>
+                  </button>}
                 </div>
               ))}
             </div>
@@ -365,9 +382,9 @@ export const AdminView: React.FC = () => {
         )}
 
         {/* PRODUCTS MODERATION */}
-        {tab === 'products' && (
+        {tab === 'products' && canViewArea('products.view', 'products.manage') && (
           <div className="space-y-4">
-            <form onSubmit={async (event) => {
+            {hasPermission('products.manage') && <form onSubmit={async (event) => {
               event.preventDefault();
               if (!newProductTitle.trim() || Number(newProductPrice) <= 0) return;
               setIsCreatingProduct(true);
@@ -404,7 +421,7 @@ export const AdminView: React.FC = () => {
               <div className="sm:col-span-2 lg:col-span-4 flex items-end">
                 <button type="submit" disabled={isCreatingProduct} className="btn-accent min-h-10 px-5 rounded-xl text-sm font-bold">{isCreatingProduct ? 'A publicar...' : 'Criar venda oficial'}</button>
               </div>
-            </form>
+            </form>}
             <div className="space-y-3">
             {products.map((prod) => (
               <div
@@ -443,7 +460,7 @@ export const AdminView: React.FC = () => {
                     </p>
                   </div>
                 </div>
-                {confirmDeleteId === prod.id ? (
+                {hasPermission('products.manage') && (confirmDeleteId === prod.id ? (
                   <div className="flex items-center gap-2 self-start sm:self-center">
                     <button
                       type="button"
@@ -473,7 +490,7 @@ export const AdminView: React.FC = () => {
                     <Trash2 className="w-3.5 h-3.5" />
                     Remover
                   </button>
-                )}
+                ))}
               </div>
             ))}
             </div>
@@ -481,9 +498,9 @@ export const AdminView: React.FC = () => {
         )}
 
         {/* AUCTIONS MANAGEMENT */}
-        {tab === 'auctions' && (
+        {tab === 'auctions' && canViewArea('auctions.view', 'auctions.manage') && (
           <div className="space-y-4">
-            <form onSubmit={handleCreateAuction} className="p-5 rounded-2xl bg-surface border border-theme space-y-4">
+            {hasPermission('auctions.manage') && <form onSubmit={handleCreateAuction} className="p-5 rounded-2xl bg-surface border border-theme space-y-4">
               <div>
                 <h2 className="font-sans text-base font-bold text-primary flex items-center gap-2">
                   <Plus className="w-4 h-4 text-[#FF7900]" />
@@ -559,7 +576,7 @@ export const AdminView: React.FC = () => {
                   {isCreatingAuction ? 'A criar licitação...' : 'Publicar licitação'}
                 </button>
               </div>
-            </form>
+            </form>}
 
             <div className="space-y-3">
             {auctions.map((auc) => (
@@ -581,7 +598,7 @@ export const AdminView: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
+                {hasPermission('auctions.manage') && <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => updateAuctionStatus(auc.id, 'ACTIVE')}
@@ -606,7 +623,7 @@ export const AdminView: React.FC = () => {
                     <Ban className="w-3.5 h-3.5" />
                     Cancelar
                   </button>
-                </div>
+                </div>}
               </div>
             ))}
             {auctions.length === 0 && (
@@ -619,7 +636,7 @@ export const AdminView: React.FC = () => {
         )}
 
         {/* ORDERS MANAGEMENT */}
-        {tab === 'orders' && (
+        {tab === 'orders' && canViewArea('orders.view', 'orders.manage') && (
           <div className="space-y-4">
             {orders.map((ord) => (
               <div
@@ -646,7 +663,7 @@ export const AdminView: React.FC = () => {
                     <span className="text-secondary">
                       Vendedor: <strong className="text-primary">{sub.sellerName}</strong>
                     </span>
-                    <select
+                    {hasPermission('orders.manage') ? <select
                       value={sub.status}
                       onChange={(e) =>
                         updateOrderStatus(ord.id, sub.sellerId, e.target.value as OrderStatus)
@@ -659,13 +676,15 @@ export const AdminView: React.FC = () => {
                       <option value="enviado">Enviado</option>
                       <option value="entregue">Entregue</option>
                       <option value="cancelado">Cancelado</option>
-                    </select>
+                    </select> : <span className="text-xs text-secondary">{sub.status}</span>}
                   </div>
                 ))}
               </div>
             ))}
           </div>
         )}
+
+        {tab === 'team' && isPlatformOwner && <AdminTeamView />}
       </div>
     </div>
   );

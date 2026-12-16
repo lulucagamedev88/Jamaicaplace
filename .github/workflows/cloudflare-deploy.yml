@@ -47,7 +47,15 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID || secrets.VITE_FIREBASE_APP_ID }}
           VITE_FIREBASE_FIRESTORE_DATABASE_ID: ${{ vars.VITE_FIREBASE_FIRESTORE_DATABASE_ID || secrets.VITE_FIREBASE_FIRESTORE_DATABASE_ID }}
           VITE_FIREBASE_APPCHECK_RECAPTCHA_KEY: ${{ vars.VITE_FIREBASE_APPCHECK_RECAPTCHA_KEY || secrets.VITE_FIREBASE_APPCHECK_RECAPTCHA_KEY }}
+          VITE_SUPABASE_URL: https://pgeosissyjngwdmcugbd.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_7lD_BDsvgZXMDZiOLvcP9Q_vKNGyAGZ' }}
         run: bun run build
+
+      - name: Build independent admin portal
+        env:
+          VITE_SUPABASE_URL: https://pgeosissyjngwdmcugbd.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_7lD_BDsvgZXMDZiOLvcP9Q_vKNGyAGZ' }}
+        run: bun run build:admin
 
       - name: Check Cloudflare deployment secrets
         id: cf_check
@@ -68,11 +76,20 @@ jobs:
             echo "::notice::CLOUDFLARE_ACCOUNT_ID is not set; Wrangler will use the default account associated with the API token."
           fi
 
-      - name: Deploy to Cloudflare Workers
+      - name: Deploy public marketplace to Cloudflare Workers
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.cf_check.outputs.configured == 'true'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: "4"
-          command: deploy
+          command: deploy --config wrangler.jsonc
+
+      - name: Deploy exclusive admin portal to Cloudflare Workers
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.cf_check.outputs.configured == 'true'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4"
+          command: deploy --config wrangler.admin.jsonc

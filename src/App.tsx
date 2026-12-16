@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -46,6 +46,8 @@ const AccountView = lazy(() =>
 const AdminView = lazy(() =>
   import('./components/AdminView').then((mod) => ({ default: mod.AdminView }))
 );
+const ADMIN_PORTAL_URL = 'https://jamaicaplace-admin.rg-vando.workers.dev/';
+const IS_ADMIN_SURFACE = import.meta.env.MODE === 'admin';
 const AboutView = lazy(() =>
   import('./components/AboutView').then((mod) => ({ default: mod.AboutView }))
 );
@@ -97,27 +99,14 @@ const DeferredOverlays: React.FC = () => {
 };
 
 const MainContent: React.FC = () => {
-  const { currentView, toastMessage, setCurrentView } = useApp();
-  const routeInitialized = useRef(false);
-  const initialAdminPath = useRef(typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/admin');
-
-  useEffect(() => {
-    const isAdminPath = window.location.pathname.replace(/\/+$/, '') === '/admin';
-    if (!routeInitialized.current) {
-      routeInitialized.current = true;
-      if (initialAdminPath.current && currentView !== 'admin') setCurrentView('admin');
-      return;
-    }
-    if (currentView === 'admin' && !isAdminPath) window.history.pushState({}, '', '/admin');
-    else if (currentView !== 'admin' && isAdminPath) window.history.replaceState({}, '', '/');
-  }, [currentView, setCurrentView]);
-
-  useEffect(() => {
-    const onPopState = () => setCurrentView(window.location.pathname.replace(/\/+$/, '') === '/admin' ? 'admin' : 'home');
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [setCurrentView]);
+  const { currentView, toastMessage } = useApp();
   const { online } = useNetworkProfile();
+
+  useEffect(() => {
+    if (window.location.pathname.replace(/\/+$/, '') === '/admin') {
+      window.location.replace(ADMIN_PORTAL_URL);
+    }
+  }, []);
 
   useEffect(() => {
     if (currentView !== 'home') return;
@@ -165,7 +154,6 @@ const MainContent: React.FC = () => {
             {currentView === 'cart' && <CartCheckoutView />}
             {currentView === 'favorites' && <FavoritesView />}
             {currentView === 'account' && <AccountView />}
-            {currentView === 'admin' && <AdminView />}
             {currentView === 'messages' && <MessagesView />}
             {currentView === 'about' && <AboutView />}
           </Suspense>
@@ -195,22 +183,30 @@ const MainContent: React.FC = () => {
   );
 };
 
-const AppFrame: React.FC = () => {
-  const { currentView } = useApp();
-  const isAdminApp = currentView === 'admin';
-  return (
-    <div className="min-h-screen w-full overflow-x-clip flex flex-col bg-app text-primary font-sans antialiased selection:bg-[#FF7900] selection:text-[#111111]">
-      {!isAdminApp && <Header />}
-      <div className="flex-1 w-full">
-        <ErrorBoundary>
-          <MainContent />
-        </ErrorBoundary>
-      </div>
-      {!isAdminApp && <Footer />}
-      {!isAdminApp && <DeferredOverlays />}
+const AppFrame: React.FC = () => (
+  <div className="min-h-screen w-full overflow-x-clip flex flex-col bg-app text-primary font-sans antialiased selection:bg-[#FF7900] selection:text-[#111111]">
+    <Header />
+    <div className="flex-1 w-full">
+      <ErrorBoundary>
+        <MainContent />
+      </ErrorBoundary>
     </div>
-  );
-};
+    <Footer />
+    <DeferredOverlays />
+  </div>
+);
+
+const AdminPortalFrame: React.FC = () => (
+  <div className="min-h-screen w-full overflow-x-clip flex flex-col bg-app text-primary font-sans antialiased selection:bg-[#FF7900] selection:text-[#111111]">
+    <main className="flex-1 w-full">
+      <ErrorBoundary>
+        <Suspense fallback={<ViewLoadingFallback />}>
+          <AdminView />
+        </Suspense>
+      </ErrorBoundary>
+    </main>
+  </div>
+);
 
 export default function App() {
   const { isSaveDataOrSlow, prefersReducedMotion } = useNetworkProfile();
@@ -253,7 +249,7 @@ export default function App() {
     <LazyMotion features={domAnimation}>
       <MotionConfig reducedMotion={isSaveDataOrSlow || prefersReducedMotion ? 'always' : 'user'}>
         <AppProvider>
-          <AppFrame />
+          {IS_ADMIN_SURFACE ? <AdminPortalFrame /> : <AppFrame />}
         </AppProvider>
       </MotionConfig>
     </LazyMotion>

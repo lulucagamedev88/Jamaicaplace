@@ -128,7 +128,7 @@ interface AppContextType {
   requireAuth: (action: PendingAuthAction) => boolean;
   openAuthModal: (mode?: AuthMode, action?: PendingAuthAction | null) => void;
   closeAuthModal: () => void;
-  registerAccount: (input: { name: string; email: string; phone: string }, password: string) => Promise<{ success: boolean; message: string }>
+  registerAccount: (input: { email: string }, password: string) => Promise<{ success: boolean; message: string }>
   loginWithEmail: (email: string, password: string) => Promise<{ success: boolean; message: string }>
   loginAsDemoUser: (name?: string, email?: string) => void;
   logoutUser: () => void;
@@ -1178,7 +1178,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (isSupabaseConfigured && supabase && currentUser.isAuthenticated) {
       const profileUpdates: Record<string, string | null> = {};
       if (updates.name !== undefined) profileUpdates.display_name = updates.name.trim();
-      if (updates.phone !== undefined) profileUpdates.phone = updates.phone.trim();
+      if (updates.phone !== undefined) profileUpdates.phone = updates.phone.trim() || null;
       if (updates.avatar !== undefined) profileUpdates.avatar_url = updates.avatar || null;
       if (Object.keys(profileUpdates).length) {
         void supabase.from('profiles').update(profileUpdates).eq('id', currentUser.id).then(({ error }) => {
@@ -1735,17 +1735,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     id: string; email?: string; user_metadata?: Record<string, unknown>;
   }): Promise<UserProfile> => {
     if (!supabase) throw new Error('Supabase não está configurado.');
-    const [{ data: profile, error: profileError }, { data: seller }] = await Promise.all([
-      supabase.from('profiles').select('id,display_name,phone,role,avatar_url').eq('id', authUser.id).maybeSingle(),
+    const [{ data: profile, error: profileError }, { data: seller }, { data: teamMember, error: teamError }] = await Promise.all([
+      supabase.from('profiles').select('id,display_name,phone,avatar_url').eq('id', authUser.id).maybeSingle(),
       supabase.from('seller_profiles').select('store_name,location,is_active').eq('user_id', authUser.id).maybeSingle(),
+      supabase.from('admin_team_members').select('job_title,permissions,status,is_owner').eq('user_id', authUser.id).maybeSingle(),
     ]);
     if (profileError) throw profileError;
-    const role = profile?.role === 'admin' ? 'admin' : seller?.is_active ? 'seller' : 'customer';
-    const metadataName = typeof authUser.user_metadata?.full_name === 'string' ? authUser.user_metadata.full_name : '';
+    if (teamError) throw teamError;
+    const activeAdmin = teamMember?.status === 'active';
+    const role = activeAdmin ? 'admin' : seller?.is_active ? 'seller' : 'customer';
     return {
-      id: authUser.id, name: profile?.display_name || metadataName || authUser.email?.split('@')[0] || 'Utilizador',
-      email: authUser.email || '', phone: profile?.phone || String(authUser.user_metadata?.phone || ''),
+      id: authUser.id, name: profile?.display_name || authUser.email?.split('@')[0] || 'Utilizador',
+      email: authUser.email || '', phone: profile?.phone || '',
       role, isAuthenticated: true, isSellerActive: Boolean(seller?.is_active),
+      isPlatformOwner: Boolean(activeAdmin && teamMember?.is_owner),
+      adminJobTitle: activeAdmin ? String(teamMember?.job_title || '') : undefined,
+      adminPermissions: activeAdmin && Array.isArray(teamMember?.permissions) ? teamMember.permissions : [],
       storeName: seller?.store_name || undefined, storeLocation: seller?.location || undefined,
       avatar: profile?.avatar_url || '', themePreference,
       addresses: safeReadStorage(`jam_addresses_${authUser.id}`, []),
@@ -1827,9 +1832,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const registerAccount = useCallback(
-    async (input: { name: string; email: string; phone: string }, password: string) => {
-      const name = input.name.trim(), email = input.email.trim().toLowerCase(), phone = input.phone.trim();
-      if (!name || !email || !phone || password.length < 8) return { success: false, message: 'Preenche todos os campos e utiliza uma palavra-passe com pelo menos 8 caracteres.' };
+    async (input: { email: string }, password: string) => {
+      const email = input.email.trim().toLowerCase();
+      const name = email.split('@')[0] || 'Utilizador';
+      if (!email || password.length < 8) return { success: false, message: 'Indica um email válido e uma palavra-passe com pelo menos 8 caracteres.' };
       if (isSupabaseConfigured && supabase) {
         const { data: activeSession, error: sessionError } = await supabase.auth.getSession();
         if (sessionError) {
@@ -1849,10 +1855,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
-          options: {
-            data: { full_name: name, phone },
-            emailRedirectTo,
-          },
+          options: { emailRedirectTo },
         });
         if (error) return { success: false, message: error.message };
         if (data.session?.user) {
@@ -1871,9 +1874,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       const exists = accounts.some((item) => item.email.toLowerCase() === email);
       if (exists) return { success: false, message: 'Já existe uma conta com este email. Usa "Iniciar Sessão".' };
-      const newAccount: RegisteredAccount = { id: `user-${Date.now()}`, name, email, phone, role: 'customer', isSellerActive: false };
+      const newAccount: RegisteredAccount = { id: `user-${Date.now()}`, name, email, phone: '', role: 'customer', isSellerActive: false };
       setAccounts((prev) => [...prev, newAccount]);
-      completeAuthentication({ id: newAccount.id, name, email, phone, role: 'customer', isAuthenticated: true, isSellerActive: false,
+      completeAuthentication({ id: newAccount.id, name, email, phone: '', role: 'customer', isAuthenticated: true, isSellerActive: false,
         avatar: '', themePreference, addresses: [], favorites: [], favoriteAuctions: [] }, `Conta criada! Bem-vindo(a), ${name}`);
       return { success: true, message: 'Conta criada com sucesso.' };
     },
