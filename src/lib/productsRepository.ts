@@ -80,8 +80,13 @@ export async function upsertProductInSupabase(product:Product):Promise<SyncResul
   try {
     const {data:auth,error:authError}=await supabase.auth.getUser();
     if(authError||!auth.user) return {success:false,error:'Inicia sessão para publicar produtos.'};
-    const {data:seller,error:sellerError}=await supabase.from('seller_profiles').select('store_name,location,is_active').eq('user_id',auth.user.id).maybeSingle();
-    if(sellerError||!seller?.is_active) return {success:false,error:'Ativa primeiro a tua loja de vendedor.'};
+    const [{data:seller,error:sellerError},{data:profile,error:profileError}]=await Promise.all([
+      supabase.from('seller_profiles').select('store_name,location,is_active').eq('user_id',auth.user.id).maybeSingle(),
+      supabase.from('profiles').select('role').eq('id',auth.user.id).single(),
+    ]);
+    if(profileError) return {success:false,error:profileError.message};
+    const isAdmin = profile?.role === 'admin';
+    if(sellerError||!seller?.is_active) return {success:false,error:isAdmin?'A conta ADM ainda não tem o perfil interno de vendas configurado.':'Ativa primeiro a tua loja de vendedor.'};
     const payload={
       seller_id:auth.user.id,place_slug:product.placeSlug,title:product.title.trim(),description:product.description||'',
       price_aoa:Number(product.price),original_price_aoa:product.originalPrice??null,category:product.category||'Geral',

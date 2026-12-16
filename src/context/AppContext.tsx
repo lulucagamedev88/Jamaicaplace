@@ -512,6 +512,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const setUserRole = (role: 'customer' | 'seller' | 'admin') => {
+    if (currentUser.role === 'admin' || role === 'admin') return;
     if (isSupabaseConfigured && role !== currentUser.role) return;
     setUserRoleState(role);
     setCurrentUser((prev) => ({ ...prev, role }));
@@ -706,6 +707,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [currentView]);
 
   const addToCart = (product: Product, quantity: number = 1) => {
+    if (currentUser.role === 'admin') return { success: false, message: 'Contas administrativas não podem realizar compras.' };
     if (product.stock <= 0) {
       showToast('Este artigo está esgotado.');
       return { success: false, message: 'Artigo sem stock disponível.' };
@@ -795,6 +797,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const toggleFavorite = (productId: string) => {
+    if (currentUser.role === 'admin') { showToast('Contas administrativas não utilizam favoritos de cliente.'); return; }
     if (
       !requireAuth({
         type: 'toggle-favorite-product',
@@ -816,6 +819,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const toggleFavoriteAuction = (auctionId: string) => {
+    if (currentUser.role === 'admin') { showToast('Contas administrativas não utilizam favoritos de cliente.'); return; }
     if (
       !requireAuth({
         type: 'toggle-favorite-auction',
@@ -1075,6 +1079,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const createOrder = async (orderData: Omit<Order, 'id' | 'createdAt' | 'paymentStatus'>): Promise<{ success: boolean; order?: Order; message?: string }> => {
+    if (currentUser.role === 'admin') return { success: false, message: 'Contas administrativas não podem efetuar compras.' };
     if (isSupabaseConfigured) {
       if (!currentUser.isAuthenticated) return { success: false, message: 'Inicia sessão para concluir a encomenda.' };
       const delivery = [orderData.address.street, orderData.address.city, orderData.address.province].filter(Boolean).join(', ');
@@ -1941,7 +1946,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setChatPopupMinimized(false);
     setChatPopupHighlight(false);
     setActiveChatId(null);
-    if (['admin', 'sell', 'favorites', 'messages'].includes(currentView)) {
+    if (['sell', 'favorites', 'messages'].includes(currentView)) {
       setCurrentView('home');
     }
     showToast('Sessão terminada. A navegar como visitante.');

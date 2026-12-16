@@ -97,26 +97,29 @@ const DeferredOverlays: React.FC = () => {
 };
 
 const MainContent: React.FC = () => {
-  const { currentView, toastMessage, setCurrentView } = useApp();
+  const { currentView, toastMessage, setCurrentView, currentUser } = useApp();
   const routeInitialized = useRef(false);
-  const initialAdminPath = useRef(typeof window !== 'undefined' && window.location.pathname.replace(/\\/+$/, '') === '/admin');
+  const initialAdminPath = useRef(typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/admin');
 
   useEffect(() => {
-    const isAdminPath = window.location.pathname.replace(/\\/+$/, '') === '/admin';
+    const isAdminPath = window.location.pathname.replace(/\/+$/, '') === '/admin';
     if (!routeInitialized.current) {
       routeInitialized.current = true;
       if (initialAdminPath.current && currentView !== 'admin') setCurrentView('admin');
       return;
     }
-    if (currentView === 'admin' && !isAdminPath) window.history.pushState({}, '', '/admin');
+    if (currentUser.role === 'admin' && currentView !== 'admin') {
+      setCurrentView('admin');
+      window.history.replaceState({}, '', '/admin');
+    } else if (currentView === 'admin' && !isAdminPath) window.history.pushState({}, '', '/admin');
     else if (currentView !== 'admin' && isAdminPath) window.history.replaceState({}, '', '/');
-  }, [currentView, setCurrentView]);
+  }, [currentView, currentUser.role, setCurrentView]);
 
   useEffect(() => {
-    const onPopState = () => setCurrentView(window.location.pathname.replace(/\\/+$/, '') === '/admin' ? 'admin' : 'home');
+    const onPopState = () => setCurrentView(currentUser.role === 'admin' || window.location.pathname.replace(/\/+$/, '') === '/admin' ? 'admin' : 'home');
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [setCurrentView]);
+  }, [currentUser.role, setCurrentView]);
   const { online } = useNetworkProfile();
 
   useEffect(() => {
@@ -195,6 +198,23 @@ const MainContent: React.FC = () => {
   );
 };
 
+const AppFrame: React.FC = () => {
+  const { currentView } = useApp();
+  const isAdminApp = currentView === 'admin';
+  return (
+    <div className="min-h-screen w-full overflow-x-clip flex flex-col bg-app text-primary font-sans antialiased selection:bg-[#FF7900] selection:text-[#111111]">
+      {!isAdminApp && <Header />}
+      <div className="flex-1 w-full">
+        <ErrorBoundary>
+          <MainContent />
+        </ErrorBoundary>
+      </div>
+      {!isAdminApp && <Footer />}
+      {!isAdminApp && <DeferredOverlays />}
+    </div>
+  );
+};
+
 export default function App() {
   const { isSaveDataOrSlow, prefersReducedMotion } = useNetworkProfile();
 
@@ -236,16 +256,7 @@ export default function App() {
     <LazyMotion features={domAnimation}>
       <MotionConfig reducedMotion={isSaveDataOrSlow || prefersReducedMotion ? 'always' : 'user'}>
         <AppProvider>
-          <div className="min-h-screen w-full overflow-x-clip flex flex-col bg-app text-primary font-sans antialiased selection:bg-[#FF7900] selection:text-[#111111]">
-            <Header />
-            <div className="flex-1 w-full">
-              <ErrorBoundary>
-                <MainContent />
-              </ErrorBoundary>
-            </div>
-            <Footer />
-            <DeferredOverlays />
-          </div>
+          <AppFrame />
         </AppProvider>
       </MotionConfig>
     </LazyMotion>

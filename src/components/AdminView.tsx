@@ -14,6 +14,7 @@ import {
   PauseCircle,
   PlayCircle,
   Ban,
+  LogOut,
 } from 'lucide-react';
 
 type AdminTab = 'overview' | 'places' | 'products' | 'auctions' | 'orders';
@@ -21,6 +22,11 @@ type AdminTab = 'overview' | 'places' | 'products' | 'auctions' | 'orders';
 export const AdminView: React.FC = () => {
   const {
     userRole,
+    currentUser,
+    loginWithEmail,
+    logoutUser,
+    addProduct,
+    showToast,
     places,
     addPlace,
     togglePlaceActive,
@@ -31,12 +37,20 @@ export const AdminView: React.FC = () => {
     updateAuctionStatus,
     orders,
     updateOrderStatus,
-    setCurrentView,
-    setSelectedAuctionId,
   } = useApp();
 
   const [tab, setTab] = useState<AdminTab>('overview');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [newProductTitle, setNewProductTitle] = useState('');
+  const [newProductPrice, setNewProductPrice] = useState('');
+  const [newProductStock, setNewProductStock] = useState('1');
+  const [newProductPlace, setNewProductPlace] = useState('tech-place');
+  const [newProductCategory, setNewProductCategory] = useState('Geral');
+  const [isCreatingProduct, setIsCreatingProduct] = useState(false);
 
   useEffect(() => {
     if (userRole === 'admin' && (tab === 'overview' || tab === 'products')) {
@@ -50,25 +64,44 @@ export const AdminView: React.FC = () => {
   const [newPlaceSellTagline, setNewPlaceSellTagline] = useState('');
 
   if (userRole !== 'admin') {
+    const isAuthenticated = currentUser.isAuthenticated;
+    const handleAdminLogin = async (event: React.FormEvent) => {
+      event.preventDefault();
+      setLoginError('');
+      setIsLoggingIn(true);
+      const result = await loginWithEmail(adminEmail, adminPassword);
+      setIsLoggingIn(false);
+      if (!result.success) setLoginError('Credenciais inválidas ou conta sem acesso administrativo.');
+    };
     return (
-      <div className="bg-app text-primary py-16 px-4 text-center max-w-xl mx-auto space-y-4">
-        <Shield className="w-12 h-12 text-[#FF7900] mx-auto" />
-        <h1 className="font-sans text-2xl font-extrabold text-primary">
-          Acesso Restrito ao Administrador
-        </h1>
-        <p className="font-sans text-sm text-secondary">
-          Esta área é exclusiva para contas previamente autorizadas pela equipa do Jamaica Place. Inicia sessão com uma conta administrativa; não é possível criar ou activar privilégios nesta página.
-        </p>
-        <div className="flex justify-center gap-3">
-          <button
-            type="button"
-            onClick={() => setCurrentView('home')}
-            className="px-5 py-2.5 rounded-xl bg-surface-secondary border border-theme font-sans text-sm font-bold text-primary"
-          >
-            Ir para a plataforma pública
-          </button>
-
-        </div>
+      <div className="min-h-screen bg-app text-primary flex items-center justify-center px-4 py-12">
+        <form onSubmit={handleAdminLogin} className="w-full max-w-md rounded-2xl border border-theme bg-surface p-7 space-y-5 shadow-xl">
+          <div className="text-center space-y-2">
+            <Shield className="w-12 h-12 text-[#FF7900] mx-auto" />
+            <p className="text-xs font-bold tracking-widest text-[#FF7900]">JAMAICAPLACE ADM</p>
+            <h1 className="font-sans text-2xl font-extrabold text-primary">Acesso administrativo</h1>
+            <p className="font-sans text-sm text-secondary">Entrada exclusiva para contas administrativas autorizadas.</p>
+          </div>
+          {isAuthenticated ? (
+            <div className="space-y-4 text-center">
+              <p className="text-sm text-secondary">Esta conta não tem autorização para utilizar o painel administrativo.</p>
+              <button type="button" onClick={logoutUser} className="w-full min-h-11 rounded-xl border border-theme bg-surface-secondary text-sm font-bold">Terminar sessão</button>
+            </div>
+          ) : (
+            <>
+              <label className="block space-y-1.5">
+                <span className="text-xs font-bold text-secondary">Email administrativo</span>
+                <input type="email" required autoComplete="username" value={adminEmail} onChange={(event) => setAdminEmail(event.target.value)} className="w-full h-11 px-3 rounded-xl bg-surface-secondary border border-theme text-primary" />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-xs font-bold text-secondary">Palavra-passe</span>
+                <input type="password" required autoComplete="current-password" value={adminPassword} onChange={(event) => setAdminPassword(event.target.value)} className="w-full h-11 px-3 rounded-xl bg-surface-secondary border border-theme text-primary" />
+              </label>
+              {loginError && <p role="alert" className="text-sm text-red-400">{loginError}</p>}
+              <button type="submit" disabled={isLoggingIn} className="btn-accent w-full min-h-11 rounded-xl text-sm font-bold">{isLoggingIn ? 'A validar...' : 'Entrar no ADM'}</button>
+            </>
+          )}
+        </form>
       </div>
     );
   }
@@ -111,7 +144,9 @@ export const AdminView: React.FC = () => {
             </h1>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-secondary mr-2">{currentUser.email}</span>
+            <button type="button" onClick={logoutUser} className="h-9 px-3 rounded-xl border border-theme bg-surface-secondary text-xs font-bold inline-flex items-center gap-1.5"><LogOut className="w-3.5 h-3.5" />Sair</button>
             {(
               [
                 { id: 'overview', label: 'Resumo' },
@@ -252,7 +287,46 @@ export const AdminView: React.FC = () => {
 
         {/* PRODUCTS MODERATION */}
         {tab === 'products' && (
-          <div className="space-y-3">
+          <div className="space-y-4">
+            <form onSubmit={async (event) => {
+              event.preventDefault();
+              if (!newProductTitle.trim() || Number(newProductPrice) <= 0) return;
+              setIsCreatingProduct(true);
+              const result = await addProduct({
+                title: newProductTitle.trim(), description: 'Produto oficial JamaicaPlace.',
+                price: Number(newProductPrice), category: newProductCategory, placeSlug: newProductPlace,
+                condition: 'novo', images: [], stock: Math.max(1, Number(newProductStock) || 1),
+                sellerId: currentUser.id, sellerName: 'JamaicaPlace Oficial', isOfficial: true,
+                location: 'Luanda', deliveryMethod: 'jamaicaplace', status: 'published', active: true,
+              });
+              setIsCreatingProduct(false);
+              if (result.success) { setNewProductTitle(''); setNewProductPrice(''); setNewProductStock('1'); showToast('Venda oficial criada.'); }
+            }} className="rounded-2xl border border-theme bg-surface p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <div className="sm:col-span-2 lg:col-span-2">
+                <label className="block text-xs font-bold text-secondary mb-1">Nome do produto</label>
+                <input required minLength={3} maxLength={180} value={newProductTitle} onChange={(event) => setNewProductTitle(event.target.value)} className="w-full h-10 px-3 rounded-xl bg-surface-secondary border border-theme text-sm text-primary" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-secondary mb-1">Preço (Kz)</label>
+                <input required type="number" min="1" value={newProductPrice} onChange={(event) => setNewProductPrice(event.target.value)} className="w-full h-10 px-3 rounded-xl bg-surface-secondary border border-theme text-sm text-primary" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-secondary mb-1">Stock</label>
+                <input required type="number" min="1" value={newProductStock} onChange={(event) => setNewProductStock(event.target.value)} className="w-full h-10 px-3 rounded-xl bg-surface-secondary border border-theme text-sm text-primary" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-secondary mb-1">Place</label>
+                <select value={newProductPlace} onChange={(event) => setNewProductPlace(event.target.value)} className="w-full h-10 px-3 rounded-xl bg-surface-secondary border border-theme text-sm text-primary">{places.filter((place) => place.active).map((place) => <option key={place.slug} value={place.slug}>{place.name}</option>)}</select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-secondary mb-1">Categoria</label>
+                <input value={newProductCategory} onChange={(event) => setNewProductCategory(event.target.value)} className="w-full h-10 px-3 rounded-xl bg-surface-secondary border border-theme text-sm text-primary" />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-4 flex items-end">
+                <button type="submit" disabled={isCreatingProduct} className="btn-accent min-h-10 px-5 rounded-xl text-sm font-bold">{isCreatingProduct ? 'A publicar...' : 'Criar venda oficial'}</button>
+              </div>
+            </form>
+            <div className="space-y-3">
             {products.map((prod) => (
               <div
                 key={prod.id}
@@ -323,21 +397,13 @@ export const AdminView: React.FC = () => {
                 )}
               </div>
             ))}
+            </div>
           </div>
         )}
 
         {/* AUCTIONS MANAGEMENT */}
         {tab === 'auctions' && (
           <div className="space-y-3">
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setCurrentView('auctions')}
-                className="btn-accent px-4 py-2 rounded-xl text-xs"
-              >
-                Ir para Criar Licitação em Quem Dá Mais?
-              </button>
-            </div>
             {auctions.map((auc) => (
               <div
                 key={auc.id}
@@ -358,16 +424,6 @@ export const AdminView: React.FC = () => {
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedAuctionId(auc.id);
-                      setCurrentView('auctions');
-                    }}
-                    className="h-9 px-3 rounded-xl bg-surface-secondary border border-theme text-xs font-bold text-primary"
-                  >
-                    Abrir
-                  </button>
                   <button
                     type="button"
                     onClick={() => updateAuctionStatus(auc.id, 'ACTIVE')}
