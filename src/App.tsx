@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -99,7 +99,7 @@ const DeferredOverlays: React.FC = () => {
 };
 
 const MainContent: React.FC = () => {
-  const { currentView, toastMessage, setCurrentView } = useApp();
+  const { currentView, toastMessage } = useApp();
   const { online } = useNetworkProfile();
 
   useEffect(() => {
