@@ -101,8 +101,6 @@ export const AccountView: React.FC = () => {
   const [activeSection, setActiveSection] = useState<AccountSection>('all');
 
   const [authTab, setAuthTab] = useState<'register' | 'login'>('register');
-  const [regName, setRegName] = useState('');
-  const [regPhone, setRegPhone] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
@@ -137,18 +135,12 @@ export const AccountView: React.FC = () => {
     }
 
     if (authTab === 'register') {
-      const res = await registerAccount({
-        name: regName,
-        email: regEmail,
-        phone: regPhone,
-      }, regPassword);
+      const res = await registerAccount({ email: regEmail }, regPassword);
       if (!res.success) {
         setAuthError(res.message);
         return;
       }
       setAuthSuccess(res.message);
-      setRegName('');
-      setRegPhone('');
       setRegEmail('');
       setRegPassword('');
     } else {
@@ -312,34 +304,9 @@ export const AccountView: React.FC = () => {
 
             <form onSubmit={handleAccountAuthSubmit} className="space-y-3.5">
               {authTab === 'register' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-sans text-xs font-bold text-secondary mb-1">
-                      Nome Completo *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={regName}
-                      onChange={(e) => setRegName(e.target.value)}
-                      placeholder="Ex: Ana Paula Costa"
-                      className="w-full h-11 px-3.5 rounded-xl bg-surface-secondary border border-theme text-sm text-primary"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-sans text-xs font-bold text-secondary mb-1">
-                      Telemóvel *
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      value={regPhone}
-                      onChange={(e) => setRegPhone(e.target.value)}
-                      placeholder="+244 923 000 000"
-                      className="w-full h-11 px-3.5 rounded-xl bg-surface-secondary border border-theme text-sm text-primary"
-                    />
-                  </div>
-                </div>
+                <p className="font-sans text-xs text-secondary">
+                  Regista-te com email e palavra-passe. Completa o nome e o contacto depois, no teu perfil.
+                </p>
               )}
 
               <div>
@@ -531,11 +498,10 @@ export const AccountView: React.FC = () => {
                       </div>
                       <div>
                         <label className="block font-sans text-xs font-bold text-secondary mb-1">
-                          Telemóvel
+                          Contacto (opcional)
                         </label>
                         <input
                           type="tel"
-                          required
                           value={phone}
                           onChange={(e) => setPhone(e.target.value)}
                           className="w-full h-10 px-3 rounded-xl bg-surface-secondary border border-theme font-sans text-sm text-primary"
