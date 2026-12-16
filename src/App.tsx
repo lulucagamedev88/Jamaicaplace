@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -97,7 +97,29 @@ const DeferredOverlays: React.FC = () => {
 };
 
 const MainContent: React.FC = () => {
-  const { currentView, toastMessage } = useApp();
+  const { currentView, toastMessage, setCurrentView } = useApp();
+  const initialAdminRouteResolved = useRef(false);
+
+  useEffect(() => {
+    const isAdminPath = window.location.pathname.replace(/\\/+$/, '') === '/admin';
+    if (!initialAdminRouteResolved.current) {
+      initialAdminRouteResolved.current = true;
+      if (isAdminPath) setCurrentView('admin');
+    } else if (currentView === 'admin' && !isAdminPath) {
+      window.history.pushState({}, '', '/admin');
+    } else if (currentView !== 'admin' && isAdminPath) {
+      window.history.replaceState({}, '', '/');
+    }
+  }, [currentView, setCurrentView]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const isAdminPath = window.location.pathname.replace(/\\/+$/, '') === '/admin';
+      setCurrentView(isAdminPath ? 'admin' : 'home');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [setCurrentView]);
   const { online } = useNetworkProfile();
 
   useEffect(() => {
