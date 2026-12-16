@@ -130,7 +130,7 @@ export const AccountView: React.FC = () => {
     setAuthSuccess(null);
 
     if (regPassword.length < 8) {
-      setAuthError('A palavra-passe deve ter pelo menos 6 caracteres.');
+      setAuthError('A palavra-passe deve ter pelo menos 8 caracteres.');
       return;
     }
 
@@ -297,7 +297,7 @@ export const AccountView: React.FC = () => {
 
             {authSuccess && authTab === 'register' && (
               <div className="p-4 rounded-xl bg-[#FF7900]/10 border border-[#FF7900]/35 space-y-1.5" role="status" aria-live="polite">
-                <p className="font-sans text-sm font-bold text-primary">Conta criada — falta confirmar o email</p>
+                <p className="font-sans text-sm font-bold text-primary">Registo concluído</p>
                 <p className="font-sans text-xs leading-relaxed text-secondary">{authSuccess}</p>
               </div>
             )}
