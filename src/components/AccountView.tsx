@@ -106,6 +106,7 @@ export const AccountView: React.FC = () => {
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authSuccess, setAuthSuccess] = useState<string | null>(null);
 
   useEffect(() => {
     setName(currentUser.name);
@@ -128,6 +129,7 @@ export const AccountView: React.FC = () => {
   const handleAccountAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
+    setAuthSuccess(null);
 
     if (regPassword.length < 8) {
       setAuthError('A palavra-passe deve ter pelo menos 6 caracteres.');
@@ -144,6 +146,7 @@ export const AccountView: React.FC = () => {
         setAuthError(res.message);
         return;
       }
+      setAuthSuccess(res.message);
       setRegName('');
       setRegPhone('');
       setRegEmail('');
@@ -272,6 +275,7 @@ export const AccountView: React.FC = () => {
                 onClick={() => {
                   setAuthTab('register');
                   setAuthError(null);
+                  setAuthSuccess(null);
                 }}
                 className={`py-2.5 px-3 rounded-lg font-sans text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
                   authTab === 'register'
@@ -298,6 +302,13 @@ export const AccountView: React.FC = () => {
                 Iniciar Sessão
               </button>
             </div>
+
+            {authSuccess && authTab === 'register' && (
+              <div className="p-4 rounded-xl bg-[#FF7900]/10 border border-[#FF7900]/35 space-y-1.5" role="status" aria-live="polite">
+                <p className="font-sans text-sm font-bold text-primary">Conta criada — falta confirmar o email</p>
+                <p className="font-sans text-xs leading-relaxed text-secondary">{authSuccess}</p>
+              </div>
+            )}
 
             <form onSubmit={handleAccountAuthSubmit} className="space-y-3.5">
               {authTab === 'register' && (
