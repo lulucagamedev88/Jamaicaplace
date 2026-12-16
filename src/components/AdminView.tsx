@@ -274,15 +274,17 @@ export const AdminView: React.FC = () => {
                 label: 'Places Ativos',
                 value: places.filter((p) => p.active).length,
                 icon: LayoutGrid,
+                permission: 'places.view',
               },
-              { label: 'Produtos Publicados', value: products.length, icon: Package },
+              { label: 'Produtos Publicados', value: products.length, icon: Package, permission: 'products.view' },
               {
                 label: 'Licitações Ativas',
                 value: auctions.filter((a) => a.status === 'ACTIVE').length,
                 icon: Gavel,
+                permission: 'auctions.view',
               },
-              { label: 'Pedidos Registados', value: orders.length, icon: ShoppingBag },
-            ].map((stat) => {
+              { label: 'Pedidos Registados', value: orders.length, icon: ShoppingBag, permission: 'orders.view' },
+            ].filter((stat) => !('permission' in stat) || hasPermission(stat.permission)).map((stat) => {
               const Icon = stat.icon;
               return (
                 <div
@@ -305,9 +307,9 @@ export const AdminView: React.FC = () => {
         )}
 
         {/* PLACES MANAGEMENT */}
-        {tab === 'places' && (
+        {tab === 'places' && canViewArea('places.view', 'places.manage') && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <form
+            {hasPermission('places.manage') && <form
               onSubmit={handleAddPlace}
               className="lg:col-span-4 p-5 rounded-2xl bg-surface border border-theme space-y-4"
             >
@@ -341,9 +343,9 @@ export const AdminView: React.FC = () => {
               <button type="submit" className="btn-accent w-full min-h-[42px] rounded-xl text-sm">
                 Adicionar Place
               </button>
-            </form>
+            </form>}
 
-            <div className="lg:col-span-8 space-y-3">
+            <div className={hasPermission('places.manage') ? 'lg:col-span-8 space-y-3' : 'lg:col-span-12 space-y-3'}>
               {places.map((pl) => (
                 <div
                   key={pl.slug}
@@ -365,14 +367,14 @@ export const AdminView: React.FC = () => {
                     <p className="font-sans text-xs text-secondary mt-0.5">{pl.tagline}</p>
                   </div>
 
-                  <button
+                  {hasPermission('places.manage') && <button
                     type="button"
                     onClick={() => togglePlaceActive(pl.slug)}
                     className="h-9 px-3.5 rounded-xl bg-surface-secondary border border-theme hover:border-[#FF7900] font-sans text-xs font-bold text-primary inline-flex items-center gap-1.5 self-start sm:self-center"
                   >
                     <Power className="w-3.5 h-3.5 text-[#FF7900]" />
                     {pl.active ? 'Desativar' : 'Ativar'}
-                  </button>
+                  </button>}
                 </div>
               ))}
             </div>
