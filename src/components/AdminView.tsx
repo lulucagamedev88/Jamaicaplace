@@ -34,6 +34,7 @@ export const AdminView: React.FC = () => {
     refreshProducts,
     deleteProduct,
     auctions,
+    createAuction,
     updateAuctionStatus,
     orders,
     updateOrderStatus,
@@ -51,6 +52,19 @@ export const AdminView: React.FC = () => {
   const [newProductPlace, setNewProductPlace] = useState('tech-place');
   const [newProductCategory, setNewProductCategory] = useState('Geral');
   const [isCreatingProduct, setIsCreatingProduct] = useState(false);
+  const [newAuctionProductId, setNewAuctionProductId] = useState('');
+  const [newAuctionTitle, setNewAuctionTitle] = useState('');
+  const [newAuctionDescription, setNewAuctionDescription] = useState('');
+  const [newAuctionCategory, setNewAuctionCategory] = useState('Tecnologia');
+  const [newAuctionPlaceSlug, setNewAuctionPlaceSlug] = useState(
+    () => places.find((place) => place.slug === 'tech-place')?.slug || places[0]?.slug || 'market-finds'
+  );
+  const [newAuctionStartingPrice, setNewAuctionStartingPrice] = useState('100000');
+  const [newAuctionMinIncrement, setNewAuctionMinIncrement] = useState('5000');
+  const [newAuctionReservePrice, setNewAuctionReservePrice] = useState('');
+  const [newAuctionDurationHours, setNewAuctionDurationHours] = useState('48');
+  const [newAuctionPaymentHours, setNewAuctionPaymentHours] = useState('48');
+  const [isCreatingAuction, setIsCreatingAuction] = useState(false);
 
   useEffect(() => {
     if (userRole === 'admin' && (tab === 'overview' || tab === 'products')) {
@@ -129,6 +143,70 @@ export const AdminView: React.FC = () => {
     setNewPlaceSellTagline('');
   };
 
+  const handleAuctionProductSelect = (productId: string) => {
+    setNewAuctionProductId(productId);
+    const linked = products.find((product) => product.id === productId);
+    if (!linked) return;
+    setNewAuctionTitle(linked.title);
+    setNewAuctionDescription(linked.description);
+    setNewAuctionPlaceSlug(linked.placeSlug);
+    setNewAuctionCategory(linked.category || 'Outras');
+    setNewAuctionStartingPrice(String(Math.max(1000, Math.round(linked.price * 0.6))));
+  };
+
+  const handleCreateAuction = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const startingPrice = Number(newAuctionStartingPrice);
+    const minIncrement = Number(newAuctionMinIncrement);
+    const durationHours = Number(newAuctionDurationHours);
+    const paymentHours = Number(newAuctionPaymentHours);
+
+    if (newAuctionTitle.trim().length < 3 || newAuctionDescription.trim().length < 5) {
+      showToast('Indica um título e uma descrição válidos para a licitação.');
+      return;
+    }
+    if (!Number.isFinite(startingPrice) || startingPrice < 1000 ||
+        !Number.isFinite(minIncrement) || minIncrement < 500 ||
+        !Number.isFinite(durationHours) || durationHours < 1 ||
+        !Number.isFinite(paymentHours) || paymentHours < 1) {
+      showToast('Verifica os valores mínimos, a duração e o prazo de pagamento.');
+      return;
+    }
+
+    const linked = products.find((product) => product.id === newAuctionProductId);
+    const now = Date.now();
+    setIsCreatingAuction(true);
+    const result = await createAuction({
+      title: newAuctionTitle.trim(),
+      description: newAuctionDescription.trim(),
+      category: newAuctionCategory,
+      placeSlug: newAuctionPlaceSlug,
+      images: linked?.images?.length
+        ? linked.images
+        : ['/src/assets/images/jam_hero_market_1796720486008.jpg'],
+      startingPrice,
+      minIncrement,
+      reservePrice: newAuctionReservePrice.trim() ? Number(newAuctionReservePrice) : undefined,
+      startTime: new Date(now).toISOString(),
+      endTime: new Date(now + durationHours * 3600000).toISOString(),
+      status: 'ACTIVE',
+      paymentDeadlineHours: paymentHours,
+    });
+    setIsCreatingAuction(false);
+
+    if (result.success) {
+      setNewAuctionProductId('');
+      setNewAuctionTitle('');
+      setNewAuctionDescription('');
+      setNewAuctionCategory('Tecnologia');
+      setNewAuctionStartingPrice('100000');
+      setNewAuctionMinIncrement('5000');
+      setNewAuctionReservePrice('');
+      setNewAuctionDurationHours('48');
+      setNewAuctionPaymentHours('48');
+    }
+  };
+
   return (
     <div className="bg-app text-primary py-8 sm:py-12 px-4 sm:px-6">
       <div className="max-w-7xl mx-auto space-y-8">
@@ -146,6 +224,7 @@ export const AdminView: React.FC = () => {
 
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-secondary mr-2">{currentUser.email}</span>
+            <a href="/" className="h-9 px-3 rounded-xl border border-theme bg-surface-secondary text-xs font-bold inline-flex items-center">Plataforma pública</a>
             <button type="button" onClick={logoutUser} className="h-9 px-3 rounded-xl border border-theme bg-surface-secondary text-xs font-bold inline-flex items-center gap-1.5"><LogOut className="w-3.5 h-3.5" />Sair</button>
             {(
               [
@@ -403,7 +482,86 @@ export const AdminView: React.FC = () => {
 
         {/* AUCTIONS MANAGEMENT */}
         {tab === 'auctions' && (
-          <div className="space-y-3">
+          <div className="space-y-4">
+            <form onSubmit={handleCreateAuction} className="p-5 rounded-2xl bg-surface border border-theme space-y-4">
+              <div>
+                <h2 className="font-sans text-base font-bold text-primary flex items-center gap-2">
+                  <Plus className="w-4 h-4 text-[#FF7900]" />
+                  Criar nova licitação
+                </h2>
+                <p className="font-sans text-xs text-secondary mt-1">
+                  Publica artigos oficiais em «Quem Dá Mais?». Apenas a administração pode criar e gerir licitações.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                <label className="block space-y-1">
+                  <span className="text-xs font-bold text-secondary">Associar produto existente (opcional)</span>
+                  <select value={newAuctionProductId} onChange={(event) => handleAuctionProductSelect(event.target.value)} className="w-full h-10 px-3 rounded-xl bg-surface-secondary border border-theme text-sm text-primary">
+                    <option value="">Criar artigo personalizado</option>
+                    {products.map((product) => <option key={product.id} value={product.id}>{product.title}</option>)}
+                  </select>
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-bold text-secondary">Nome da licitação</span>
+                  <input required minLength={3} maxLength={180} value={newAuctionTitle} onChange={(event) => setNewAuctionTitle(event.target.value)} placeholder="Ex.: Smartphone premium" className="w-full h-10 px-3 rounded-xl bg-surface-secondary border border-theme text-sm text-primary" />
+                </label>
+
+                <label className="block space-y-1 md:col-span-2 xl:col-span-1">
+                  <span className="text-xs font-bold text-secondary">Categoria</span>
+                  <select value={newAuctionCategory} onChange={(event) => setNewAuctionCategory(event.target.value)} className="w-full h-10 px-3 rounded-xl bg-surface-secondary border border-theme text-sm text-primary">
+                    {['Tecnologia', 'Moda', 'Casa', 'Automóveis', 'Beleza', 'Desporto', 'Outras'].map((category) => <option key={category} value={category}>{category}</option>)}
+                  </select>
+                </label>
+
+                <label className="block space-y-1 md:col-span-2 xl:col-span-3">
+                  <span className="text-xs font-bold text-secondary">Descrição</span>
+                  <textarea required minLength={5} maxLength={2000} rows={3} value={newAuctionDescription} onChange={(event) => setNewAuctionDescription(event.target.value)} placeholder="Descreve o artigo e as suas condições." className="w-full p-3 rounded-xl bg-surface-secondary border border-theme text-sm text-primary resize-y" />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-bold text-secondary">Place associado</span>
+                  <select required value={newAuctionPlaceSlug} onChange={(event) => setNewAuctionPlaceSlug(event.target.value)} className="w-full h-10 px-3 rounded-xl bg-surface-secondary border border-theme text-sm text-primary">
+                    {places.map((place) => <option key={place.slug} value={place.slug}>{place.name}</option>)}
+                  </select>
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-bold text-secondary">Preço inicial (Kz)</span>
+                  <input required type="number" min={1000} step={1} value={newAuctionStartingPrice} onChange={(event) => setNewAuctionStartingPrice(event.target.value)} className="w-full h-10 px-3 rounded-xl bg-surface-secondary border border-theme text-sm text-primary" />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-bold text-secondary">Incremento mínimo (Kz)</span>
+                  <input required type="number" min={500} step={1} value={newAuctionMinIncrement} onChange={(event) => setNewAuctionMinIncrement(event.target.value)} className="w-full h-10 px-3 rounded-xl bg-surface-secondary border border-theme text-sm text-primary" />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-bold text-secondary">Preço de reserva (opcional)</span>
+                  <input type="number" min={1000} step={1} value={newAuctionReservePrice} onChange={(event) => setNewAuctionReservePrice(event.target.value)} className="w-full h-10 px-3 rounded-xl bg-surface-secondary border border-theme text-sm text-primary" />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-bold text-secondary">Duração (horas)</span>
+                  <input required type="number" min={1} max={720} value={newAuctionDurationHours} onChange={(event) => setNewAuctionDurationHours(event.target.value)} className="w-full h-10 px-3 rounded-xl bg-surface-secondary border border-theme text-sm text-primary" />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-bold text-secondary">Prazo para pagamento (horas)</span>
+                  <input required type="number" min={1} max={720} value={newAuctionPaymentHours} onChange={(event) => setNewAuctionPaymentHours(event.target.value)} className="w-full h-10 px-3 rounded-xl bg-surface-secondary border border-theme text-sm text-primary" />
+                </label>
+              </div>
+
+              <div className="flex justify-end">
+                <button type="submit" disabled={isCreatingAuction} className="btn-accent min-h-10 px-5 rounded-xl text-sm font-bold inline-flex items-center gap-2">
+                  <Plus className="w-4 h-4" />
+                  {isCreatingAuction ? 'A criar licitação...' : 'Publicar licitação'}
+                </button>
+              </div>
+            </form>
+
+            <div className="space-y-3">
             {auctions.map((auc) => (
               <div
                 key={auc.id}
@@ -451,6 +609,12 @@ export const AdminView: React.FC = () => {
                 </div>
               </div>
             ))}
+            {auctions.length === 0 && (
+              <div className="p-6 rounded-2xl bg-surface border border-theme text-center text-sm text-secondary">
+                Ainda não existem licitações registadas.
+              </div>
+            )}
+            </div>
           </div>
         )}
 
