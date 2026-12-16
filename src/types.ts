@@ -168,6 +168,9 @@ export interface UserProfile {
   phone: string;
   role: 'customer' | 'seller' | 'admin';
   isAuthenticated: boolean;
+  isPlatformOwner?: boolean;
+  adminJobTitle?: string;
+  adminPermissions?: string[];
   isSellerActive: boolean;
   storeName?: string;
   storeLocation?: string;
