@@ -2,7 +2,9 @@ import React from 'react';
 import { useApp } from '../context/AppContext';
 import { BrandLogo } from './BrandLogo';
 import { isAndroidCapacitorApp } from '../utils/platform';
-import { MapPin, ShieldCheck } from 'lucide-react';
+import { Download, MapPin, ShieldCheck } from 'lucide-react';
+
+const ANDROID_RELEASES_URL = 'https://github.com/lulucagamedev88/Jamaicaplace/releases/latest';
 
 export const Footer: React.FC = () => {
   const { setCurrentView, goToHome, setSelectedPlace, places, requireAuth } = useApp();
@@ -206,6 +208,18 @@ export const Footer: React.FC = () => {
                 >
                   Sobre o Jamaicaplace
                 </button>
+              </li>
+              <li>
+                <a
+                  href={ANDROID_RELEASES_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 font-semibold text-[#FF7900] hover:underline transition-colors"
+                  aria-label="Abrir página de versões para descarregar a aplicação Android"
+                >
+                  <Download className="w-4 h-4" />
+                  Descarregar App Android
+                </a>
               </li>
             </ul>
 
