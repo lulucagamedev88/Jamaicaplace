@@ -29,14 +29,17 @@ export const AuthGateModal: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   useEffect(() => {
     setError(null);
+    setSuccessMessage(null);
   }, [authModalMode, authModalOpen]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccessMessage(null);
 
     if (password.length < 8) {
       setError('A palavra-passe deve ter pelo menos 8 caracteres.');
@@ -49,6 +52,7 @@ export const AuthGateModal: React.FC = () => {
         setError(res.message);
         return;
       }
+      setSuccessMessage(res.message);
       setName('');
       setPhone('');
       setEmail('');
@@ -154,6 +158,13 @@ export const AuthGateModal: React.FC = () => {
                   Já tenho conta
                 </button>
               </div>
+
+              {successMessage && authModalMode === 'register' && (
+                <div className="p-4 rounded-xl bg-[#FF7900]/10 border border-[#FF7900]/35 space-y-1.5" role="status" aria-live="polite">
+                  <p className="font-sans text-sm font-bold text-primary">Conta criada — falta confirmar o email</p>
+                  <p className="font-sans text-xs leading-relaxed text-secondary">{successMessage}</p>
+                </div>
+              )}
 
               <form onSubmit={handleSubmit} className="space-y-3.5">
                 {authModalMode === 'register' && (
