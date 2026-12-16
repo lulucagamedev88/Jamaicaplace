@@ -1,13 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
-import { isSupabaseConfigured } from '../lib/supabase';
 import { AnimatePresence, m } from 'motion/react';
 import {
   X,
   UserPlus,
   LogIn,
   Lock,
-  Sparkles,
   AlertCircle,
   ArrowRight,
 } from 'lucide-react';
@@ -21,7 +19,6 @@ export const AuthGateModal: React.FC = () => {
     closeAuthModal,
     registerAccount,
     loginWithEmail,
-    loginAsDemoUser,
   } = useApp();
 
   const [name, setName] = useState('');
@@ -251,41 +248,22 @@ export const AuthGateModal: React.FC = () => {
                 </button>
               </form>
 
-              {/* Quick Demo Account Shortcut */}
-              {!isSupabaseConfigured && <div className="pt-3 border-t border-theme space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-theme">
                 <button
                   type="button"
-                  onClick={() => loginAsDemoUser()}
-                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-surface-secondary border border-theme hover:border-[#FF7900] font-sans text-xs font-bold text-primary flex items-center justify-center gap-2 transition-colors"
+                  onClick={() => setAuthModalMode(authModalMode === 'register' ? 'login' : 'register')}
+                  className="font-sans text-xs font-semibold text-[#FF7900] hover:underline"
                 >
-                  <Sparkles className="w-4 h-4 text-[#FF7900]" />
-                  Entrar com Conta Demo (Manuel Domingos)
+                  {authModalMode === 'register' ? 'Já tem conta? Iniciar Sessão' : 'Ainda não tem conta? Registar-se'}
                 </button>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAuthModalMode(
-                        authModalMode === 'register' ? 'login' : 'register'
-                      )
-                    }
-                    className="font-sans text-xs font-semibold text-[#FF7900] hover:underline"
-                  >
-                    {authModalMode === 'register'
-                      ? 'Já tem conta? Iniciar Sessão'
-                      : 'Ainda não tem conta? Registar-se'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={closeAuthModal}
-                    className="font-sans text-xs font-semibold text-muted hover:text-primary"
-                  >
-                    Continuar como visitante
-                  </button>
-                </div>
-              </div>}
+                <button
+                  type="button"
+                  onClick={closeAuthModal}
+                  className="font-sans text-xs font-semibold text-muted hover:text-primary"
+                >
+                  Continuar como visitante
+                </button>
+              </div>
             </div>
           </m.div>
         </m.div>
