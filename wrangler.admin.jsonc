@@ -1,0 +1,8 @@
+{
+  "name": "jamaicaplace-admin",
+  "compatibility_date": "2026-01-01",
+  "assets": {
+    "directory": "./dist-admin",
+    "not_found_handling": "single-page-application"
+  }
+}
