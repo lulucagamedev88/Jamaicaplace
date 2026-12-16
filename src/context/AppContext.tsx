@@ -110,7 +110,7 @@ interface AppContextType {
 
   // Orders & Reviews
   createOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'paymentStatus'>) => Promise<{ success: boolean; order?: Order; message?: string }>
-  updateOrderStatus: (orderId: string, sellerId: string, status: OrderStatus) => void;
+  updateOrderStatus: (orderId: string, sellerId: string, status: OrderStatus) => Promise<SyncResult>;
   addReview: (review: Omit<UserReview, 'id' | 'date'>) => void;
 
   // Notifications & Auth/Profile
@@ -443,7 +443,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const [reviews, setReviews] = useState<UserReview[]>(() =>
-    safeReadStorage<UserReview[]>('jam_reviews_v2', INITIAL_REVIEWS)
+    isSupabaseConfigured ? [] : safeReadStorage<UserReview[]>('jam_reviews_v2', INITIAL_REVIEWS)
   );
 
   const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
@@ -1109,28 +1109,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { success: true, order };
   };
 
-  const updateOrderStatus = (orderId: string, sellerId: string, status: OrderStatus) => {
-    setOrders((prev) =>
-      prev.map((order) => {
-        if (order.id === orderId) {
-          const updatedSubOrders = order.subOrders.map((sub) =>
-            sub.sellerId === sellerId ? { ...sub, status } : sub
-          );
-          return { ...order, subOrders: updatedSubOrders };
-        }
-        return order;
-      })
-    );
+  const updateOrderStatus = async (orderId: string, sellerId: string, status: OrderStatus): Promise<SyncResult> => {
+    if (isSupabaseConfigured && supabase) {
+      const statusMap: Record<string, string> = {
+        'aguardando-pagamento': 'pending_confirmation',
+        pago: 'confirmed',
+        'em-preparacao': 'processing',
+        enviado: 'shipped',
+        entregue: 'delivered',
+        cancelado: 'cancelled',
+      };
+      const { error } = await supabase.rpc('update_seller_order_status', {
+        p_order_id: orderId, p_seller_id: sellerId, p_status: statusMap[status] || 'processing',
+      });
+      if (error) { showToast(error.message); return { success: false, error: error.message }; }
+      const refreshed = await fetchOrdersFromSupabase();
+      if (refreshed.success && refreshed.data) setOrders(refreshed.data);
+      showToast(`Estado do envio atualizado para "${status}".`);
+      return { success: true };
+    }
+    setOrders((prev) => prev.map((order) => order.id === orderId ? {
+      ...order, subOrders: order.subOrders.map((sub) => sub.sellerId === sellerId ? { ...sub, status } : sub),
+    } : order));
     showToast(`Estado do envio atualizado para "${status}".`);
+    return { success: true };
   };
 
   const addReview = (reviewData: Omit<UserReview, 'id' | 'date'>) => {
-    const newRev: UserReview = {
-      ...reviewData,
-      id: `rev-${Date.now()}`,
-      date: new Date().toISOString().split('T')[0],
-    };
-    setReviews((prev) => [newRev, ...prev]);
+    const newReview: UserReview = { ...reviewData, id: `rev-${Date.now()}`, date: new Date().toISOString().split('T')[0] };
+    if (isSupabaseConfigured && supabase && currentUser.isAuthenticated) {
+      void supabase.from('product_reviews').upsert({
+        product_id: reviewData.productId, user_id: currentUser.id, user_name: reviewData.userName,
+        rating: reviewData.rating, comment: reviewData.comment || '',
+      }, { onConflict: 'product_id,user_id' }).then(({ error }) => {
+        if (error) showToast('Não foi possível guardar a avaliação no servidor: ' + error.message);
+        else void supabase.from('product_reviews').select('*').eq('product_id', reviewData.productId).order('created_at', { ascending: false }).then(({ data }) => {
+          if (data) setReviews((prev) => [
+            ...prev.filter((item) => item.productId !== reviewData.productId),
+            ...data.map((item) => ({ id: String(item.id), productId: String(item.product_id), userId: String(item.user_id),
+              userName: String(item.user_name), rating: Number(item.rating), comment: String(item.comment || ''),
+              date: new Date(String(item.created_at)).toISOString().split('T')[0] })),
+          ]);
+        });
+      });
+    } else setReviews((prev) => [newReview, ...prev]);
     showToast('Avaliação publicada!');
   };
 
@@ -1728,11 +1750,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const loadRemoteAccountData = useCallback(async (userId: string) => {
     if (!supabase) return;
-    const [remoteCart, remoteFavorites, remoteAuctionFavorites, remoteNotifications, remoteProducts, remoteOrders, remoteAuctions] = await Promise.all([
+    const [remoteCart, remoteFavorites, remoteAuctionFavorites, remoteNotifications, remoteReviews, remoteProducts, remoteOrders, remoteAuctions] = await Promise.all([
       supabase.from('cart_items').select('product_id,quantity').eq('user_id', userId),
       supabase.from('favorites').select('product_id').eq('user_id', userId),
       supabase.from('auction_favorites').select('auction_id').eq('user_id', userId),
       supabase.from('notifications').select('id,title,message,kind,read_at,created_at').eq('user_id', userId).order('created_at', { ascending: false }),
+      supabase.from('product_reviews').select('*').order('created_at', { ascending: false }),
       fetchProductsFromSupabase(), fetchOrdersFromSupabase(), fetchAuctionsFromSupabase(),
     ]);
     if (remoteProducts.success && remoteProducts.data) {
@@ -1745,6 +1768,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     if (remoteFavorites.data) setFavoritesState(remoteFavorites.data.map((item) => String(item.product_id)));
     if (remoteAuctionFavorites.data) setFavoriteAuctionsState(remoteAuctionFavorites.data.map((item) => String(item.auction_id)));
+    if (remoteReviews.data) setReviews(remoteReviews.data.map((item) => ({
+      id: String(item.id), productId: String(item.product_id), userId: String(item.user_id),
+      userName: String(item.user_name || 'Utilizador'), rating: Number(item.rating),
+      comment: String(item.comment || ''), date: new Date(String(item.created_at)).toISOString().split('T')[0],
+    })));
     if (remoteNotifications.data) setNotifications(remoteNotifications.data.map((item) => ({
       id: String(item.id), title: String(item.title), message: String(item.message || ''),
       timestamp: new Date(String(item.created_at)).toLocaleString(),

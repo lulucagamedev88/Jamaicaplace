@@ -23,9 +23,9 @@ export async function fetchOrdersFromSupabase():Promise<SyncResult<Order[]>>{
  const sellerIds=[...new Set((itemsResult.data||[]).map(i=>String(i.seller_id)))];const sellerResult=sellerIds.length?await supabase.from('seller_profiles').select('user_id,store_name').in('user_id',sellerIds):{data:[] as any[],error:null};
  const names=new Map((sellerResult.data||[]).map(s=>[s.user_id,s.store_name]));
  const orders:Order[]=(rows as any[]).map(row=>{
-  const related=(itemsResult.data||[]).filter(i=>String(i.order_id)===String(row.id)),groups=new Map<string,OrderItem[]>();
-  for(const i of related){const sid=String(i.seller_id),name=names.get(sid)||'Vendedor',list=groups.get(sid)||[];list.push({productId:String(i.product_id),title:String(i.product_title),price:Number(i.unit_price_aoa)||0,quantity:Number(i.quantity)||1,image:'',sellerId:sid,sellerName:name});groups.set(sid,list);}
-  const subOrders:SubOrder[]=Array.from(groups.entries()).map(([sellerId,list])=>({sellerId,sellerName:names.get(sellerId)||'Vendedor',items:list,subtotal:list.reduce((s,i)=>s+i.price*i.quantity,0),deliveryFee:2500,status:mapStatus(String(row.status))}));
+  const related=(itemsResult.data||[]).filter(i=>String(i.order_id)===String(row.id)),groups=new Map<string,{items:OrderItem[];status:SubOrder['status']}>();
+  for(const i of related){const sid=String(i.seller_id),name=names.get(sid)||'Vendedor',group=groups.get(sid)||{items:[],status:mapStatus(String(i.seller_status||row.status))};group.items.push({productId:String(i.product_id),title:String(i.product_title),price:Number(i.unit_price_aoa)||0,quantity:Number(i.quantity)||1,image:'',sellerId:sid,sellerName:name});group.status=mapStatus(String(i.seller_status||row.status));groups.set(sid,group);}
+  const subOrders:SubOrder[]=Array.from(groups.entries()).map(([sellerId,group])=>({sellerId,sellerName:names.get(sellerId)||'Vendedor',items:group.items,subtotal:group.items.reduce((s,i)=>s+i.price*i.quantity,0),deliveryFee:2500,status:group.status}));
   return {id:String(row.id),userId:String(row.buyer_id),customerName:String(auth.user?.user_metadata?.full_name||auth.user?.email||'Cliente'),email:auth.user?.email||'',phone:String(auth.user?.user_metadata?.phone||''),address:{street:String(row.delivery_location||''),city:'',province:'',notes:String(row.buyer_note||'')},subOrders,totalAmount:Number(row.total_aoa)||0,paymentMethod:'sandbox-card',paymentStatus:row.status==='cancelled'?'falhou':'sandbox-teste',createdAt:String(row.created_at)};
  });
  return {success:true,data:orders};
