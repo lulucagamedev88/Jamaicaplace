@@ -394,11 +394,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const [favoritesState, setFavoritesState] = useState<string[]>(() =>
-    safeReadStorage<string[]>('jam_favorites_v2', [])
+    isSupabaseConfigured ? [] : safeReadStorage<string[]>('jam_favorites_v2', [])
   );
 
   const [favoriteAuctionsState, setFavoriteAuctionsState] = useState<string[]>(() =>
-    safeReadStorage<string[]>('jam_favorite_auctions_v2', [])
+    isSupabaseConfigured ? [] : safeReadStorage<string[]>('jam_favorite_auctions_v2', [])
   );
 
   const [orders, setOrders] = useState<Order[]>(() =>
@@ -447,7 +447,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
-    safeReadStorage<NotificationItem[]>('jam_notifications_v2', [
+    isSupabaseConfigured ? [] : safeReadStorage<NotificationItem[]>('jam_notifications_v2', [
       {
         id: 'notif-1',
         title: 'Licitação Vencida em "Quem Dá Mais?"',
@@ -805,6 +805,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     const isFav = favoritesState.includes(productId);
+    if (isSupabaseConfigured && supabase && currentUser.isAuthenticated) {
+      if (isFav) void supabase.from('favorites').delete().eq('user_id', currentUser.id).eq('product_id', productId);
+      else void supabase.from('favorites').insert({ user_id: currentUser.id, product_id: productId });
+    }
     setFavoritesState((prev) =>
       isFav ? prev.filter((id) => id !== productId) : [...prev, productId]
     );
@@ -822,6 +826,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     const isFav = favoriteAuctionsState.includes(auctionId);
+    if (isSupabaseConfigured && supabase && currentUser.isAuthenticated) {
+      if (isFav) void supabase.from('auction_favorites').delete().eq('user_id', currentUser.id).eq('auction_id', auctionId);
+      else void supabase.from('auction_favorites').insert({ user_id: currentUser.id, auction_id: auctionId });
+    }
     setFavoriteAuctionsState((prev) =>
       isFav ? prev.filter((id) => id !== auctionId) : [...prev, auctionId]
     );
@@ -1128,15 +1136,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const markNotificationAsRead = (id: string) => {
     if (!currentUser.isAuthenticated) return;
+    if (isSupabaseConfigured && supabase) void supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', id).eq('user_id', currentUser.id);
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
   };
 
   const markAllNotificationsAsRead = () => {
     if (!currentUser.isAuthenticated) return;
+    if (isSupabaseConfigured && supabase) void supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', currentUser.id).is('read_at', null);
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
 
   const updateUserProfile = (updates: Partial<UserProfile>) => {
+    if (isSupabaseConfigured && supabase && currentUser.isAuthenticated) {
+      const profileUpdates: Record<string, string | null> = {};
+      if (updates.name !== undefined) profileUpdates.display_name = updates.name.trim();
+      if (updates.phone !== undefined) profileUpdates.phone = updates.phone.trim();
+      if (updates.avatar !== undefined) profileUpdates.avatar_url = updates.avatar || null;
+      if (Object.keys(profileUpdates).length) {
+        void supabase.from('profiles').update(profileUpdates).eq('id', currentUser.id).then(({ error }) => {
+          if (error) showToast('Não foi possível atualizar o perfil no servidor: ' + error.message);
+        });
+      }
+      if (updates.email && updates.email !== currentUser.email) {
+        void supabase.auth.updateUser({ email: updates.email.trim() }).then(({ error }) => {
+          if (error) showToast('Não foi possível atualizar o email: ' + error.message);
+          else showToast('Enviámos uma confirmação para o novo email.');
+        });
+      }
+    }
     setCurrentUser((prev) => ({ ...prev, ...updates }));
     setAccounts((prev) =>
       prev.map((acc) =>
@@ -1701,8 +1728,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const loadRemoteAccountData = useCallback(async (userId: string) => {
     if (!supabase) return;
-    const [remoteCart, remoteProducts, remoteOrders, remoteAuctions] = await Promise.all([
+    const [remoteCart, remoteFavorites, remoteAuctionFavorites, remoteNotifications, remoteProducts, remoteOrders, remoteAuctions] = await Promise.all([
       supabase.from('cart_items').select('product_id,quantity').eq('user_id', userId),
+      supabase.from('favorites').select('product_id').eq('user_id', userId),
+      supabase.from('auction_favorites').select('auction_id').eq('user_id', userId),
+      supabase.from('notifications').select('id,title,message,kind,read_at,created_at').eq('user_id', userId).order('created_at', { ascending: false }),
       fetchProductsFromSupabase(), fetchOrdersFromSupabase(), fetchAuctionsFromSupabase(),
     ]);
     if (remoteProducts.success && remoteProducts.data) {
@@ -1713,6 +1743,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return product ? { product, quantity: Number(row.quantity) || 1 } : null;
       }).filter((item): item is CartItem => Boolean(item)));
     }
+    if (remoteFavorites.data) setFavoritesState(remoteFavorites.data.map((item) => String(item.product_id)));
+    if (remoteAuctionFavorites.data) setFavoriteAuctionsState(remoteAuctionFavorites.data.map((item) => String(item.auction_id)));
+    if (remoteNotifications.data) setNotifications(remoteNotifications.data.map((item) => ({
+      id: String(item.id), title: String(item.title), message: String(item.message || ''),
+      timestamp: new Date(String(item.created_at)).toLocaleString(),
+      read: Boolean(item.read_at), type: (['order','auction','seller','system'].includes(String(item.kind)) ? String(item.kind) : 'system') as NotificationItem['type'],
+    })));
     if (remoteOrders.success && remoteOrders.data) setOrders(remoteOrders.data);
     if (remoteAuctions.success && remoteAuctions.data) setAuctions(remoteAuctions.data);
   }, []);
