@@ -200,19 +200,6 @@ const GUEST_PROFILE: UserProfile = {
   favoriteAuctions: [],
 };
 
-const DEMO_ACCOUNTS_SEED: RegisteredAccount[] = [
-  {
-    id: 'user-1',
-    name: 'Manuel Domingos',
-    email: 'manuel.domingos@gmail.com',
-    phone: '+244 923 456 789',
-    role: 'customer',
-    isSellerActive: true,
-    storeName: 'KambaTech Store',
-    storeLocation: 'Luanda, Viana',
-  },
-];
-
 const SEED_CONVERSATIONS: ChatConversation[] = [
   {
     id: 'conv-seed-1',
@@ -460,7 +447,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const [accounts, setAccounts] = useState<RegisteredAccount[]>(() =>
-    safeReadStorage<RegisteredAccount[]>('jam_accounts_v1', DEMO_ACCOUNTS_SEED)
+    safeReadStorage<RegisteredAccount[]>('jam_accounts_v1', [])
   );
 
   const [currentUser, setCurrentUser] = useState<UserProfile>(() =>
