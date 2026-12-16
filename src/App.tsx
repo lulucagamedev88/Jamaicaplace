@@ -97,7 +97,7 @@ const DeferredOverlays: React.FC = () => {
 };
 
 const MainContent: React.FC = () => {
-  const { currentView, toastMessage, setCurrentView, currentUser } = useApp();
+  const { currentView, toastMessage, setCurrentView } = useApp();
   const routeInitialized = useRef(false);
   const initialAdminPath = useRef(typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/admin');
 
@@ -108,15 +108,12 @@ const MainContent: React.FC = () => {
       if (initialAdminPath.current && currentView !== 'admin') setCurrentView('admin');
       return;
     }
-    if (currentUser.role === 'admin' && currentView !== 'admin') {
-      setCurrentView('admin');
-      window.history.replaceState({}, '', '/admin');
-    } else if (currentView === 'admin' && !isAdminPath) window.history.pushState({}, '', '/admin');
+    if (currentView === 'admin' && !isAdminPath) window.history.pushState({}, '', '/admin');
     else if (currentView !== 'admin' && isAdminPath) window.history.replaceState({}, '', '/');
-  }, [currentView, currentUser.role, setCurrentView]);
+  }, [currentView, setCurrentView]);
 
   useEffect(() => {
-    const onPopState = () => setCurrentView(currentUser.role === 'admin' || window.location.pathname.replace(/\/+$/, '') === '/admin' ? 'admin' : 'home');
+    const onPopState = () => setCurrentView(window.location.pathname.replace(/\/+$/, '') === '/admin' ? 'admin' : 'home');
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, [currentUser.role, setCurrentView]);
