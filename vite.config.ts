@@ -4,7 +4,9 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({ mode }) => {
+  const outputDirectory = mode === 'admin' ? 'dist-admin' : 'dist';
+
   return {
     plugins: [
       react(),
@@ -19,7 +21,7 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const distDir = path.resolve(import.meta.dirname, outputDirectory);
           const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
@@ -34,6 +36,7 @@ export default defineConfig(() => {
       },
     },
     build: {
+      outDir: outputDirectory,
       rollupOptions: {
         output: {
           manualChunks(id) {
