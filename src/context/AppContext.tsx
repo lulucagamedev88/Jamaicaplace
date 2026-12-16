@@ -33,7 +33,9 @@ import {
   playChatNotificationSound,
   unlockChatAudio,
 } from '../utils/chatSound';
-import { isSupabaseConfigured } from '../lib/supabase';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { createAuctionInSupabase, fetchAuctionsFromSupabase, placeBidInSupabase, updateAuctionStatusInSupabase, confirmAuctionDemoPaymentInSupabase } from '../lib/auctionRepository';
+import { createDemoOrderInSupabase, fetchOrdersFromSupabase } from '../lib/ordersRepository';
 import {
   deduplicateProducts,
   deleteProductInSupabase,
@@ -93,7 +95,7 @@ interface AppContextType {
   ) => Promise<SyncResult<Product>>;
   updateProduct: (product: Product) => Promise<SyncResult<Product>>;
   deleteProduct: (productId: string) => Promise<SyncResult>;
-  activateSellerAccount: (storeName: string, storeLocation: string) => void;
+  activateSellerAccount: (storeName: string, storeLocation: string) => Promise<SyncResult<UserProfile>>;
 
   // Places Management (Admin)
   addPlace: (place: Omit<PlaceOfMarketInfo, 'order'>) => void;
@@ -101,14 +103,14 @@ interface AppContextType {
   togglePlaceActive: (slug: PlaceSlug) => void;
 
   // Auctions ("Quem Dá Mais?")
-  createAuction: (auctionData: Omit<Auction, 'id' | 'currentBid' | 'bidsCount' | 'createdAt' | 'bids'>) => void;
-  placeBid: (auctionId: string, amount: number) => { success: boolean; message: string };
-  updateAuctionStatus: (auctionId: string, status: AuctionStatus) => void;
-  markAuctionPaid: (auctionId: string) => void;
+  createAuction: (auctionData: Omit<Auction, 'id' | 'currentBid' | 'bidsCount' | 'createdAt' | 'bids'>) => Promise<SyncResult<Auction>>;
+  placeBid: (auctionId: string, amount: number) => Promise<{ success: boolean; message: string }>
+  updateAuctionStatus: (auctionId: string, status: AuctionStatus) => Promise<SyncResult>;
+  markAuctionPaid: (auctionId: string) => Promise<SyncResult>;
 
   // Orders & Reviews
-  createOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'paymentStatus'>) => { success: boolean; order?: Order; message?: string };
-  updateOrderStatus: (orderId: string, sellerId: string, status: OrderStatus) => void;
+  createOrder: (orderData: Omit<Order, 'id' | 'createdAt' | 'paymentStatus'>) => Promise<{ success: boolean; order?: Order; message?: string }>
+  updateOrderStatus: (orderId: string, sellerId: string, status: OrderStatus) => Promise<SyncResult>;
   addReview: (review: Omit<UserReview, 'id' | 'date'>) => void;
 
   // Notifications & Auth/Profile
@@ -126,8 +128,8 @@ interface AppContextType {
   requireAuth: (action: PendingAuthAction) => boolean;
   openAuthModal: (mode?: AuthMode, action?: PendingAuthAction | null) => void;
   closeAuthModal: () => void;
-  registerAccount: (input: { name: string; email: string; phone: string }) => { success: boolean; message: string };
-  loginWithEmail: (email: string) => { success: boolean; message: string };
+  registerAccount: (input: { name: string; email: string; phone: string }, password: string) => Promise<{ success: boolean; message: string }>
+  loginWithEmail: (email: string, password: string) => Promise<{ success: boolean; message: string }>
   loginAsDemoUser: (name?: string, email?: string) => void;
   logoutUser: () => void;
 
@@ -384,23 +386,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const [auctions, setAuctions] = useState<Auction[]>(() =>
-    safeReadStorage<Auction[]>('jam_auctions_v2', INITIAL_AUCTIONS)
+    isSupabaseConfigured ? [] : safeReadStorage<Auction[]>('jam_auctions_v2', INITIAL_AUCTIONS)
   );
 
   const [cart, setCart] = useState<CartItem[]>(() =>
-    safeReadStorage<CartItem[]>('jam_cart_v2', [])
+    isSupabaseConfigured ? [] : safeReadStorage<CartItem[]>('jam_cart_v2', [])
   );
 
   const [favoritesState, setFavoritesState] = useState<string[]>(() =>
-    safeReadStorage<string[]>('jam_favorites_v2', [])
+    isSupabaseConfigured ? [] : safeReadStorage<string[]>('jam_favorites_v2', [])
   );
 
   const [favoriteAuctionsState, setFavoriteAuctionsState] = useState<string[]>(() =>
-    safeReadStorage<string[]>('jam_favorite_auctions_v2', [])
+    isSupabaseConfigured ? [] : safeReadStorage<string[]>('jam_favorite_auctions_v2', [])
   );
 
   const [orders, setOrders] = useState<Order[]>(() =>
-    safeReadStorage<Order[]>('jam_orders_v2', [
+    isSupabaseConfigured ? [] : safeReadStorage<Order[]>('jam_orders_v2', [
           {
             id: 'JAM-2026-9841',
             userId: 'user-1',
@@ -441,11 +443,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const [reviews, setReviews] = useState<UserReview[]>(() =>
-    safeReadStorage<UserReview[]>('jam_reviews_v2', INITIAL_REVIEWS)
+    isSupabaseConfigured ? [] : safeReadStorage<UserReview[]>('jam_reviews_v2', INITIAL_REVIEWS)
   );
 
   const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
-    safeReadStorage<NotificationItem[]>('jam_notifications_v2', [
+    isSupabaseConfigured ? [] : safeReadStorage<NotificationItem[]>('jam_notifications_v2', [
       {
         id: 'notif-1',
         title: 'Licitação Vencida em "Quem Dá Mais?"',
@@ -462,7 +464,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const [currentUser, setCurrentUser] = useState<UserProfile>(() =>
-    safeReadStorage<UserProfile>('jam_auth_session_v3', GUEST_PROFILE)
+    isSupabaseConfigured ? GUEST_PROFILE : safeReadStorage<UserProfile>('jam_auth_session_v3', GUEST_PROFILE)
   );
 
   const [conversationsState, setConversationsState] = useState<ChatConversation[]>(() =>
@@ -510,6 +512,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const setUserRole = (role: 'customer' | 'seller' | 'admin') => {
+    if (isSupabaseConfigured && role !== currentUser.role) return;
     setUserRoleState(role);
     setCurrentUser((prev) => ({ ...prev, role }));
   };
@@ -579,22 +582,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const refreshProducts = useCallback(async () => {
     if (!isSupabaseConfigured) return;
 
-    let alreadySeeded = false;
-    try {
-      alreadySeeded = localStorage.getItem('jam_supabase_products_seeded_v1') === '1';
-    } catch {
-      alreadySeeded = false;
-    }
-
-    const res = await fetchProductsFromSupabase({ seedIfEmpty: !alreadySeeded });
+    const res = await fetchProductsFromSupabase();
     if (res.success && res.data) {
-      if (res.data.length > 0) {
-        try {
-          localStorage.setItem('jam_supabase_products_seeded_v1', '1');
-        } catch {
-          // Ignore storage access errors
-        }
-      }
       setProducts(res.data);
     } else if (res.error) {
       console.error('[Jamaicaplace] Falha ao sincronizar produtos com Supabase:', res.error);
@@ -729,6 +718,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { success: false, message: `Stock máximo disponível: ${product.stock}` };
     }
 
+    if (isSupabaseConfigured && supabase && currentUser.isAuthenticated) {
+      void supabase.from('cart_items').upsert({ user_id: currentUser.id, product_id: product.id, quantity: currentQty + quantity }, { onConflict: 'user_id,product_id' });
+    }
     setCart((prev) => {
       const found = prev.find((item) => item.product.id === product.id);
       if (found) {
@@ -743,13 +735,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const removeFromCart = (productId: string) => {
+    if (isSupabaseConfigured && supabase && currentUser.isAuthenticated) void supabase.from('cart_items').delete().eq('user_id', currentUser.id).eq('product_id', productId);
     setCart((prev) => prev.filter((item) => item.product.id !== productId));
   };
 
   const updateCartQuantity = (productId: string, quantity: number) => {
-    if (quantity <= 0) {
-      removeFromCart(productId);
-      return;
+    if (quantity <= 0) { removeFromCart(productId); return; }
+    if (isSupabaseConfigured && supabase && currentUser.isAuthenticated) {
+      const product = products.find((item) => item.id === productId);
+      if (product) void supabase.from('cart_items').upsert({ user_id: currentUser.id, product_id: productId, quantity: Math.min(quantity, product.stock) }, { onConflict: 'user_id,product_id' });
     }
     setCart((prev) =>
       prev.map((item) => {
@@ -762,7 +756,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
-  const clearCart = () => setCart([]);
+  const clearCart = () => {
+    if (isSupabaseConfigured && supabase && currentUser.isAuthenticated) void supabase.from('cart_items').delete().eq('user_id', currentUser.id);
+    setCart([]);
+  };
 
   const openAuthModal = useCallback(
     (mode: AuthMode = 'register', action: PendingAuthAction | null = null) => {
@@ -808,6 +805,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     const isFav = favoritesState.includes(productId);
+    if (isSupabaseConfigured && supabase && currentUser.isAuthenticated) {
+      if (isFav) void supabase.from('favorites').delete().eq('user_id', currentUser.id).eq('product_id', productId);
+      else void supabase.from('favorites').insert({ user_id: currentUser.id, product_id: productId });
+    }
     setFavoritesState((prev) =>
       isFav ? prev.filter((id) => id !== productId) : [...prev, productId]
     );
@@ -825,6 +826,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     const isFav = favoriteAuctionsState.includes(auctionId);
+    if (isSupabaseConfigured && supabase && currentUser.isAuthenticated) {
+      if (isFav) void supabase.from('auction_favorites').delete().eq('user_id', currentUser.id).eq('auction_id', auctionId);
+      else void supabase.from('auction_favorites').insert({ user_id: currentUser.id, auction_id: auctionId });
+    }
     setFavoriteAuctionsState((prev) =>
       isFav ? prev.filter((id) => id !== auctionId) : [...prev, auctionId]
     );
@@ -912,48 +917,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [showToast]
   );
 
-  const activateSellerAccount = (storeName: string, storeLocation: string) => {
-    setCurrentUser((prev) => ({
-      ...prev,
-      isSellerActive: true,
-      storeName,
-      storeLocation,
-      role: prev.role === 'admin' ? 'admin' : 'seller',
-    }));
-    setAccounts((prev) =>
-      prev.map((acc) =>
-        acc.id === currentUser.id
-          ? {
-              ...acc,
-              isSellerActive: true,
-              storeName,
-              storeLocation,
-              role: acc.role === 'admin' ? 'admin' : 'seller',
-            }
-          : acc
-      )
-    );
+  const activateSellerAccount = async (storeName: string, storeLocation: string): Promise<SyncResult<UserProfile>> => {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.rpc('activate_seller_account', { p_store_name: storeName.trim(), p_location: storeLocation.trim() || 'Luanda' });
+      if (error) { showToast(error.message); return { success: false, error: error.message }; }
+      const { data } = await supabase.auth.getUser();
+      if (!data.user) return { success: false, error: 'Sessão não encontrada.' };
+      const user = await buildSupabaseProfile(data.user);
+      setCurrentUser(user); setUserRoleState(user.role); showToast('Conta de vendedor ativada e sincronizada!');
+      return { success: true, data: user };
+    }
+    setCurrentUser((prev) => ({ ...prev, isSellerActive: true, storeName, storeLocation, role: prev.role === 'admin' ? 'admin' : 'seller' }));
     if (userRole === 'customer') setUserRoleState('seller');
-    setSellers((prev) => {
-      if (prev.some((s) => s.id === currentUser.id)) return prev;
-      return [
-        ...prev,
-        {
-          id: currentUser.id,
-          name: currentUser.name,
-          storeName,
-          avatar: '',
-          rating: 5.0,
-          reviewsCount: 0,
-          location: storeLocation,
-          isOfficial: false,
-          joinedDate: 'Dez 2026',
-          phone: currentUser.phone,
-          email: currentUser.email,
-        },
-      ];
-    });
-    showToast('Conta de vendedor ativada!');
+    setSellers((prev) => prev.some((item) => item.id === currentUser.id) ? prev : [...prev, {
+      id: currentUser.id, name: currentUser.name, storeName, avatar: '', rating: 5, reviewsCount: 0,
+      location: storeLocation, isOfficial: false, joinedDate: 'Dez 2026', phone: currentUser.phone, email: currentUser.email,
+    }]);
+    showToast('Conta de vendedor ativada!'); return { success: true };
   };
 
   const addPlace = (place: Omit<PlaceOfMarketInfo, 'order'>) => {
@@ -988,17 +968,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
-  const createAuction = (auctionData: Omit<Auction, 'id' | 'currentBid' | 'bidsCount' | 'createdAt' | 'bids'>) => {
-    const newAuction: Auction = {
-      ...auctionData,
-      id: `auc-${Date.now()}`,
-      currentBid: auctionData.startingPrice,
-      bidsCount: 0,
-      createdAt: new Date().toISOString(),
-      bids: [],
-    };
-    setAuctions((prev) => [newAuction, ...prev]);
-    showToast('Licitação publicada em "Quem Dá Mais?"');
+  const createAuction = async (data: Omit<Auction, 'id' | 'currentBid' | 'bidsCount' | 'createdAt' | 'bids'>): Promise<SyncResult<Auction>> => {
+    if (isSupabaseConfigured) {
+      const result = await createAuctionInSupabase(data);
+      if (!result.success || !result.data) { showToast(result.error || 'Não foi possível criar a licitação.'); return result; }
+      setAuctions((prev) => [result.data!, ...prev.filter((item) => item.id !== result.data!.id)]);
+      showToast('Licitação publicada em "Quem Dá Mais?"'); return result;
+    }
+    const auction: Auction = { ...data, id: `auc-${Date.now()}`, currentBid: data.startingPrice, bidsCount: 0, createdAt: new Date().toISOString(), bids: [] };
+    setAuctions((prev) => [auction, ...prev]); showToast('Licitação publicada em "Quem Dá Mais?"'); return { success: true, data: auction };
   };
 
   const executeBidForUser = useCallback(
@@ -1061,162 +1039,154 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [auctions, showToast]
   );
 
-  const placeBid = (auctionId: string, amount: number) => {
-    if (
-      !requireAuth({
-        type: 'place-bid',
-        auctionId,
-        amount,
-        label: `Confirmar oferta de ${amount.toLocaleString('pt-AO')} Kz em "Quem Dá Mais?"`,
-      })
-    ) {
-      return {
-        success: false,
-        message: 'Crie uma conta ou inicie sessão para confirmar a sua oferta.',
-      };
+  const placeBid = async (auctionId: string, amount: number): Promise<{ success: boolean; message: string }> => {
+    if (!requireAuth({ type: 'place-bid', auctionId, amount, label: `Confirmar oferta de ${amount.toLocaleString('pt-AO')} Kz em "Quem Dá Mais?"` })) {
+      return { success: false, message: 'Cria uma conta ou inicia sessão para licitar.' };
+    }
+    if (isSupabaseConfigured) {
+      const result = await placeBidInSupabase(auctionId, amount);
+      if (!result.success) return { success: false, message: result.error || 'A oferta foi recusada.' };
+      const fresh = await fetchAuctionsFromSupabase(); if (fresh.success && fresh.data) setAuctions(fresh.data);
+      showToast(`Oferta de ${amount.toLocaleString()} Kz registada!`);
+      return { success: true, message: 'Oferta colocada com sucesso!' };
     }
     return executeBidForUser(auctionId, amount, currentUser);
   };
 
-  const updateAuctionStatus = (auctionId: string, status: AuctionStatus) => {
-    setAuctions((prev) => prev.map((a) => (a.id === auctionId ? { ...a, status } : a)));
-    showToast(`Estado da licitação alterado para ${status}.`);
+  const updateAuctionStatus = async (auctionId: string, status: AuctionStatus): Promise<SyncResult> => {
+    if (isSupabaseConfigured) {
+      const result = await updateAuctionStatusInSupabase(auctionId, status);
+      if (!result.success) { showToast(result.error || 'Não foi possível alterar a licitação.'); return result; }
+      const fresh = await fetchAuctionsFromSupabase(); if (fresh.success && fresh.data) setAuctions(fresh.data);
+    } else setAuctions((prev) => prev.map((item) => item.id === auctionId ? { ...item, status } : item));
+    showToast(`Estado da licitação alterado para ${status}.`); return { success: true };
   };
 
-  const markAuctionPaid = (auctionId: string) => {
-    setAuctions((prev) => prev.map((a) => (a.id === auctionId ? { ...a, status: 'COMPLETED' } : a)));
-    setNotifications((prev) => [
-      {
-        id: `notif-${Date.now()}`,
-        title: 'Pagamento de Licitação Registado (Sandbox)',
-        message: 'A liquidação da licitação foi registada em modo de teste.',
-        timestamp: new Date().toLocaleString(),
-        read: false,
-        type: 'auction',
-      },
-      ...prev,
-    ]);
+  const markAuctionPaid = async (auctionId: string): Promise<SyncResult> => {
+    if (isSupabaseConfigured) {
+      const result = await confirmAuctionDemoPaymentInSupabase(auctionId);
+      if (!result.success) { showToast(result.error || 'A liquidação não foi aceite.'); return result; }
+      const fresh = await fetchAuctionsFromSupabase(); if (fresh.success && fresh.data) setAuctions(fresh.data);
+    } else setAuctions((prev) => prev.map((item) => item.id === auctionId ? { ...item, status: 'COMPLETED' } : item));
+    setNotifications((prev) => [{ id: `notif-${Date.now()}`, title: 'Pagamento de Licitação Registado (Sandbox)',
+      message: 'A liquidação da licitação foi registada em modo de teste.', timestamp: new Date().toLocaleString(),
+      read: false, type: 'auction' }, ...prev]);
+    return { success: true };
   };
 
-  const createOrder = (orderData: Omit<Order, 'id' | 'createdAt' | 'paymentStatus'>) => {
-    // Validate stock before placing order
-    for (const item of cart) {
-      const liveProd = products.find((p) => p.id === item.product.id);
-      if (liveProd && item.quantity > liveProd.stock) {
-        return {
-          success: false,
-          message: `Stock insuficiente para "${item.product.title}". Disponível: ${liveProd.stock}.`,
-        };
-      }
+  const createOrder = async (orderData: Omit<Order, 'id' | 'createdAt' | 'paymentStatus'>): Promise<{ success: boolean; order?: Order; message?: string }> => {
+    if (isSupabaseConfigured) {
+      if (!currentUser.isAuthenticated) return { success: false, message: 'Inicia sessão para concluir a encomenda.' };
+      const delivery = [orderData.address.street, orderData.address.city, orderData.address.province].filter(Boolean).join(', ');
+      const result = await createDemoOrderInSupabase(cart, delivery, orderData.address.notes || '');
+      if (!result.success || !result.data) return { success: false, message: result.error || 'Não foi possível concluir a encomenda.' };
+      const order = { ...result.data, customerName: orderData.customerName, email: orderData.email, phone: orderData.phone, address: orderData.address, paymentMethod: orderData.paymentMethod };
+      setCart([]);
+      const [freshProducts, freshOrders] = await Promise.all([fetchProductsFromSupabase(), fetchOrdersFromSupabase()]);
+      if (freshProducts.success && freshProducts.data) setProducts(freshProducts.data);
+      if (freshOrders.success && freshOrders.data) setOrders(freshOrders.data);
+      setNotifications((prev) => [{ id: `notif-${Date.now()}`, title: 'Pedido Registado (Ambiente Sandbox)',
+        message: `O pedido ${order.id} foi registado em modo de teste.`, timestamp: new Date().toLocaleString(), read: false, type: 'order' }, ...prev]);
+      return { success: true, order };
     }
-
-    const sellerMap = new Map<string, { sellerName: string; items: OrderItem[]; subtotal: number }>();
-
-    cart.forEach((cartItem) => {
-      const sellerId = cartItem.product.sellerId;
-      const sellerName = cartItem.product.sellerName;
-      if (!sellerMap.has(sellerId)) {
-        sellerMap.set(sellerId, { sellerName, items: [], subtotal: 0 });
-      }
-      const entry = sellerMap.get(sellerId)!;
-      entry.items.push({
-        productId: cartItem.product.id,
-        title: cartItem.product.title,
-        price: cartItem.product.price,
-        quantity: cartItem.quantity,
-        image: cartItem.product.images[0] || '',
-        sellerId,
-        sellerName,
-      });
-      entry.subtotal += cartItem.product.price * cartItem.quantity;
+    for (const item of cart) {
+      const live = products.find((p) => p.id === item.product.id);
+      if (live && item.quantity > live.stock) return { success: false, message: `Stock insuficiente para "${item.product.title}". Disponível: ${live.stock}.` };
+    }
+    const groups = new Map<string, { sellerName: string; items: OrderItem[]; subtotal: number }>();
+    cart.forEach((item) => {
+      const sid = item.product.sellerId, name = item.product.sellerName;
+      if (!groups.has(sid)) groups.set(sid, { sellerName: name, items: [], subtotal: 0 });
+      const group = groups.get(sid)!;
+      group.items.push({ productId: item.product.id, title: item.product.title, price: item.product.price, quantity: item.quantity,
+        image: item.product.images[0] || '', sellerId: sid, sellerName: name });
+      group.subtotal += item.product.price * item.quantity;
     });
-
-    const subOrders = Array.from(sellerMap.entries()).map(([sellerId, data]) => ({
-      sellerId,
-      sellerName: data.sellerName,
-      items: data.items,
-      subtotal: data.subtotal,
-      deliveryFee: 2500,
-      status: 'aguardando-pagamento' as OrderStatus,
-    }));
-
-    const newOrder: Order = {
-      ...orderData,
-      id: `JAM-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-      subOrders,
-      paymentStatus: 'sandbox-teste',
-      createdAt: new Date().toISOString(),
-    };
-
-    // Decrement stock for marketplace products
-    setProducts((prev) =>
-      prev.map((prod) => {
-        const bought = cart.find((c) => c.product.id === prod.id);
-        if (bought) {
-          const nextStock = Math.max(0, prod.stock - bought.quantity);
-          if (isSupabaseConfigured) {
-            void updateProductStockInSupabase(prod.id, nextStock);
-          }
-          return { ...prod, stock: nextStock };
-        }
-        return prod;
-      })
-    );
-
-    setOrders((prev) => [newOrder, ...prev]);
-    clearCart();
-
-    setNotifications((prev) => [
-      {
-        id: `notif-${Date.now()}`,
-        title: 'Pedido Registado (Ambiente Sandbox)',
-        message: `O seu pedido ${newOrder.id} foi registado com sucesso em modo de teste.`,
-        timestamp: new Date().toLocaleString(),
-        read: false,
-        type: 'order',
-      },
-      ...prev,
-    ]);
-
-    return { success: true, order: newOrder };
+    const subOrders = Array.from(groups.entries()).map(([sellerId, group]) => ({ sellerId, sellerName: group.sellerName,
+      items: group.items, subtotal: group.subtotal, deliveryFee: 2500, status: 'aguardando-pagamento' as OrderStatus }));
+    const order: Order = { ...orderData, id: `JAM-2026-${Math.floor(1000 + Math.random()*9000)}`, subOrders, paymentStatus: 'sandbox-teste', createdAt: new Date().toISOString() };
+    setOrders((prev) => [order, ...prev]); setCart([]);
+    return { success: true, order };
   };
 
-  const updateOrderStatus = (orderId: string, sellerId: string, status: OrderStatus) => {
-    setOrders((prev) =>
-      prev.map((order) => {
-        if (order.id === orderId) {
-          const updatedSubOrders = order.subOrders.map((sub) =>
-            sub.sellerId === sellerId ? { ...sub, status } : sub
-          );
-          return { ...order, subOrders: updatedSubOrders };
-        }
-        return order;
-      })
-    );
+  const updateOrderStatus = async (orderId: string, sellerId: string, status: OrderStatus): Promise<SyncResult> => {
+    if (isSupabaseConfigured && supabase) {
+      const statusMap: Record<string, string> = {
+        'aguardando-pagamento': 'pending_confirmation',
+        pago: 'confirmed',
+        'em-preparacao': 'processing',
+        enviado: 'shipped',
+        entregue: 'delivered',
+        cancelado: 'cancelled',
+      };
+      const { error } = await supabase.rpc('update_seller_order_status', {
+        p_order_id: orderId, p_seller_id: sellerId, p_status: statusMap[status] || 'processing',
+      });
+      if (error) { showToast(error.message); return { success: false, error: error.message }; }
+      const refreshed = await fetchOrdersFromSupabase();
+      if (refreshed.success && refreshed.data) setOrders(refreshed.data);
+      showToast(`Estado do envio atualizado para "${status}".`);
+      return { success: true };
+    }
+    setOrders((prev) => prev.map((order) => order.id === orderId ? {
+      ...order, subOrders: order.subOrders.map((sub) => sub.sellerId === sellerId ? { ...sub, status } : sub),
+    } : order));
     showToast(`Estado do envio atualizado para "${status}".`);
+    return { success: true };
   };
 
   const addReview = (reviewData: Omit<UserReview, 'id' | 'date'>) => {
-    const newRev: UserReview = {
-      ...reviewData,
-      id: `rev-${Date.now()}`,
-      date: new Date().toISOString().split('T')[0],
-    };
-    setReviews((prev) => [newRev, ...prev]);
+    const newReview: UserReview = { ...reviewData, id: `rev-${Date.now()}`, date: new Date().toISOString().split('T')[0] };
+    const client = supabase;
+    if (isSupabaseConfigured && client && currentUser.isAuthenticated) {
+      void client.from('product_reviews').upsert({
+        product_id: reviewData.productId, user_id: currentUser.id, user_name: reviewData.userName,
+        rating: reviewData.rating, comment: reviewData.comment || '',
+      }, { onConflict: 'product_id,user_id' }).then(({ error }) => {
+        if (error) showToast('Não foi possível guardar a avaliação no servidor: ' + error.message);
+        else void client.from('product_reviews').select('*').eq('product_id', reviewData.productId).order('created_at', { ascending: false }).then(({ data }) => {
+          if (data) setReviews((prev) => [
+            ...prev.filter((item) => item.productId !== reviewData.productId),
+            ...data.map((item) => ({ id: String(item.id), productId: String(item.product_id), userId: String(item.user_id),
+              userName: String(item.user_name), rating: Number(item.rating), comment: String(item.comment || ''),
+              date: new Date(String(item.created_at)).toISOString().split('T')[0] })),
+          ]);
+        });
+      });
+    } else setReviews((prev) => [newReview, ...prev]);
     showToast('Avaliação publicada!');
   };
 
   const markNotificationAsRead = (id: string) => {
     if (!currentUser.isAuthenticated) return;
+    if (isSupabaseConfigured && supabase) void supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', id).eq('user_id', currentUser.id);
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
   };
 
   const markAllNotificationsAsRead = () => {
     if (!currentUser.isAuthenticated) return;
+    if (isSupabaseConfigured && supabase) void supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', currentUser.id).is('read_at', null);
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
 
   const updateUserProfile = (updates: Partial<UserProfile>) => {
+    if (isSupabaseConfigured && supabase && currentUser.isAuthenticated) {
+      const profileUpdates: Record<string, string | null> = {};
+      if (updates.name !== undefined) profileUpdates.display_name = updates.name.trim();
+      if (updates.phone !== undefined) profileUpdates.phone = updates.phone.trim();
+      if (updates.avatar !== undefined) profileUpdates.avatar_url = updates.avatar || null;
+      if (Object.keys(profileUpdates).length) {
+        void supabase.from('profiles').update(profileUpdates).eq('id', currentUser.id).then(({ error }) => {
+          if (error) showToast('Não foi possível atualizar o perfil no servidor: ' + error.message);
+        });
+      }
+      if (updates.email && updates.email !== currentUser.email) {
+        void supabase.auth.updateUser({ email: updates.email.trim() }).then(({ error }) => {
+          if (error) showToast('Não foi possível atualizar o email: ' + error.message);
+          else showToast('Enviámos uma confirmação para o novo email.');
+        });
+      }
+    }
     setCurrentUser((prev) => ({ ...prev, ...updates }));
     setAccounts((prev) =>
       prev.map((acc) =>
@@ -1701,6 +1671,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         case 'place-bid': {
           setSelectedAuctionId(action.auctionId);
           setCurrentView('auctions');
+          if (isSupabaseConfigured) {
+            void placeBidInSupabase(action.auctionId, action.amount).then(async (result) => {
+              const fresh = await fetchAuctionsFromSupabase(); if (fresh.success && fresh.data) setAuctions(fresh.data);
+              setLastResumedFeedback({ actionType: 'place-bid', targetId: action.auctionId, success: result.success, message: result.error || 'Oferta colocada com sucesso!', timestamp: Date.now() });
+            });
+            break;
+          }
           const res = executeBidForUser(action.auctionId, action.amount, authedUser);
           setLastResumedFeedback({
             actionType: 'place-bid',
@@ -1749,107 +1726,149 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [executePendingAction, pendingAction, showToast]
   );
 
+  const buildSupabaseProfile = useCallback(async (authUser: {
+    id: string; email?: string; user_metadata?: Record<string, unknown>;
+  }): Promise<UserProfile> => {
+    if (!supabase) throw new Error('Supabase não está configurado.');
+    const [{ data: profile, error: profileError }, { data: seller }] = await Promise.all([
+      supabase.from('profiles').select('id,display_name,phone,role,avatar_url').eq('id', authUser.id).maybeSingle(),
+      supabase.from('seller_profiles').select('store_name,location,is_active').eq('user_id', authUser.id).maybeSingle(),
+    ]);
+    if (profileError) throw profileError;
+    const role = profile?.role === 'admin' ? 'admin' : seller?.is_active ? 'seller' : 'customer';
+    const metadataName = typeof authUser.user_metadata?.full_name === 'string' ? authUser.user_metadata.full_name : '';
+    return {
+      id: authUser.id, name: profile?.display_name || metadataName || authUser.email?.split('@')[0] || 'Utilizador',
+      email: authUser.email || '', phone: profile?.phone || String(authUser.user_metadata?.phone || ''),
+      role, isAuthenticated: true, isSellerActive: Boolean(seller?.is_active),
+      storeName: seller?.store_name || undefined, storeLocation: seller?.location || undefined,
+      avatar: profile?.avatar_url || '', themePreference,
+      addresses: safeReadStorage(`jam_addresses_${authUser.id}`, []),
+      favorites: safeReadStorage(`jam_favorites_${authUser.id}`, []),
+      favoriteAuctions: safeReadStorage(`jam_favorite_auctions_${authUser.id}`, []),
+    };
+  }, [themePreference]);
+
+  const loadRemoteAccountData = useCallback(async (userId: string) => {
+    if (!supabase) return;
+    const [remoteCart, remoteFavorites, remoteAuctionFavorites, remoteNotifications, remoteReviews, remoteProducts, remoteOrders, remoteAuctions] = await Promise.all([
+      supabase.from('cart_items').select('product_id,quantity').eq('user_id', userId),
+      supabase.from('favorites').select('product_id').eq('user_id', userId),
+      supabase.from('auction_favorites').select('auction_id').eq('user_id', userId),
+      supabase.from('notifications').select('id,title,message,kind,read_at,created_at').eq('user_id', userId).order('created_at', { ascending: false }),
+      supabase.from('product_reviews').select('*').order('created_at', { ascending: false }),
+      fetchProductsFromSupabase(), fetchOrdersFromSupabase(), fetchAuctionsFromSupabase(),
+    ]);
+    if (remoteProducts.success && remoteProducts.data) {
+      setProducts(remoteProducts.data);
+      const byId = new Map(remoteProducts.data.map((product) => [product.id, product]));
+      setCart((remoteCart.data || []).map((row) => {
+        const product = byId.get(String(row.product_id));
+        return product ? { product, quantity: Number(row.quantity) || 1 } : null;
+      }).filter((item): item is CartItem => Boolean(item)));
+    }
+    if (remoteFavorites.data) setFavoritesState(remoteFavorites.data.map((item) => String(item.product_id)));
+    if (remoteAuctionFavorites.data) setFavoriteAuctionsState(remoteAuctionFavorites.data.map((item) => String(item.auction_id)));
+    if (remoteReviews.data) setReviews(remoteReviews.data.map((item) => ({
+      id: String(item.id), productId: String(item.product_id), userId: String(item.user_id),
+      userName: String(item.user_name || 'Utilizador'), rating: Number(item.rating),
+      comment: String(item.comment || ''), date: new Date(String(item.created_at)).toISOString().split('T')[0],
+    })));
+    if (remoteNotifications.data) setNotifications(remoteNotifications.data.map((item) => ({
+      id: String(item.id), title: String(item.title), message: String(item.message || ''),
+      timestamp: new Date(String(item.created_at)).toLocaleString(),
+      read: Boolean(item.read_at), type: (['order','auction','seller','system'].includes(String(item.kind)) ? String(item.kind) : 'system') as NotificationItem['type'],
+    })));
+    if (remoteOrders.success && remoteOrders.data) setOrders(remoteOrders.data);
+    if (remoteAuctions.success && remoteAuctions.data) setAuctions(remoteAuctions.data);
+  }, []);
+
+  const handleSupabaseSession = useCallback(async (authUser: {
+    id: string; email?: string; user_metadata?: Record<string, unknown>;
+  }, toastText?: string) => {
+    const nextUser = await buildSupabaseProfile(authUser);
+    if (toastText) completeAuthentication(nextUser, toastText);
+    else { setCurrentUser(nextUser); setUserRoleState(nextUser.role); }
+    await loadRemoteAccountData(nextUser.id);
+    return nextUser;
+  }, [buildSupabaseProfile, completeAuthentication, loadRemoteAccountData]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    let active = true;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        void handleSupabaseSession(session.user).catch((error) => console.error('[Jamaicaplace] Falha ao restaurar sessão:', error));
+      } else {
+        setCurrentUser({ ...GUEST_PROFILE, themePreference }); setUserRoleState('customer'); setCart([]); setOrders([]);
+      }
+    });
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (active && !error && data.session?.user) void handleSupabaseSession(data.session.user).catch((error) => console.error('[Jamaicaplace] Falha ao carregar conta:', error));
+    });
+    return () => { active = false; subscription.unsubscribe(); };
+  }, [handleSupabaseSession, themePreference]);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!isSupabaseConfigured || !client) return;
+    const refresh = () => { void fetchAuctionsFromSupabase().then((result) => { if (result.success && result.data) setAuctions(result.data); }); };
+    refresh();
+    const channel = client.channel('jamaicaplace-auctions-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'auctions' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bids' }, refresh)
+      .subscribe();
+    return () => { void client.removeChannel(channel); };
+  }, []);
+
   const registerAccount = useCallback(
-    (input: { name: string; email: string; phone: string }) => {
-      const cleanName = input.name.trim();
-      const cleanEmail = input.email.trim().toLowerCase();
-      const cleanPhone = input.phone.trim();
-
-      if (!cleanName || !cleanEmail || !cleanPhone) {
-        return { success: false, message: 'Preencha nome, email e telemóvel.' };
+    async (input: { name: string; email: string; phone: string }, password: string) => {
+      const name = input.name.trim(), email = input.email.trim().toLowerCase(), phone = input.phone.trim();
+      if (!name || !email || !phone || password.length < 8) return { success: false, message: 'Preenche todos os campos e utiliza uma palavra-passe com pelo menos 8 caracteres.' };
+      if (isSupabaseConfigured && supabase) {
+        const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { full_name: name, phone }, emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined } });
+        if (error) return { success: false, message: error.message };
+        if (data.session?.user) {
+          try { await handleSupabaseSession(data.session.user, `Conta criada! Bem-vindo(a), ${name}`); }
+          catch (e) { return { success: false, message: e instanceof Error ? e.message : 'Não foi possível carregar o perfil.' }; }
+        } else { setAuthModalOpen(false); showToast('Conta criada. Confirma o teu endereço de email para iniciar sessão.'); }
+        return { success: true, message: 'Conta criada com sucesso.' };
       }
-
-      const existing = accounts.find((acc) => acc.email.toLowerCase() === cleanEmail);
-      if (existing) {
-        return {
-          success: false,
-          message: 'Já existe uma conta com este email. Use "Iniciar Sessão".',
-        };
-      }
-
-      const newAccount: RegisteredAccount = {
-        id: `user-${Date.now()}`,
-        name: cleanName,
-        email: cleanEmail,
-        phone: cleanPhone,
-        role: 'customer',
-        isSellerActive: false,
-      };
-
+      const exists = accounts.some((item) => item.email.toLowerCase() === email);
+      if (exists) return { success: false, message: 'Já existe uma conta com este email. Usa "Iniciar Sessão".' };
+      const newAccount: RegisteredAccount = { id: `user-${Date.now()}`, name, email, phone, role: 'customer', isSellerActive: false };
       setAccounts((prev) => [...prev, newAccount]);
-
-      const nextUser: UserProfile = {
-        id: newAccount.id,
-        name: newAccount.name,
-        email: newAccount.email,
-        phone: newAccount.phone,
-        role: newAccount.role,
-        isAuthenticated: true,
-        isSellerActive: false,
-        avatar: '',
-        themePreference,
-        addresses: [],
-        favorites: [],
-        favoriteAuctions: [],
-      };
-
-      completeAuthentication(nextUser, `Conta criada! Bem-vindo(a), ${cleanName}`);
-      return { success: true, message: 'Conta criada com sucesso!' };
+      completeAuthentication({ id: newAccount.id, name, email, phone, role: 'customer', isAuthenticated: true, isSellerActive: false,
+        avatar: '', themePreference, addresses: [], favorites: [], favoriteAuctions: [] }, `Conta criada! Bem-vindo(a), ${name}`);
+      return { success: true, message: 'Conta criada com sucesso.' };
     },
-    [accounts, completeAuthentication, themePreference]
+    [accounts, completeAuthentication, handleSupabaseSession, showToast, themePreference]
   );
 
   const loginWithEmail = useCallback(
-    (email: string) => {
+    async (email: string, password: string) => {
       const cleanEmail = email.trim().toLowerCase();
-      if (!cleanEmail) {
-        return { success: false, message: 'Indique o email da sua conta.' };
+      if (!cleanEmail || !password) return { success: false, message: 'Indica o email e a palavra-passe.' };
+      if (isSupabaseConfigured && supabase) {
+        const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+        if (error || !data.user) return { success: false, message: 'Não foi possível iniciar sessão. Verifica os dados e tenta novamente.' };
+        try { await handleSupabaseSession(data.user, `Sessão iniciada como ${data.user.email || 'utilizador'}`); return { success: true, message: 'Sessão iniciada com sucesso.' }; }
+        catch (e) { return { success: false, message: e instanceof Error ? e.message : 'Não foi possível carregar o perfil.' }; }
       }
-
-      const found = accounts.find((acc) => acc.email.toLowerCase() === cleanEmail);
-      if (!found) {
-        return {
-          success: false,
-          message: 'Email não encontrado. Crie uma conta nova ou use a Conta Demo.',
-        };
-      }
-
-      const nextUser: UserProfile = {
-        id: found.id,
-        name: found.name,
-        email: found.email,
-        phone: found.phone,
-        role: found.role,
-        isAuthenticated: true,
-        isSellerActive: found.isSellerActive,
-        storeName: found.storeName,
-        storeLocation: found.storeLocation,
-        avatar: '',
-        themePreference,
-        addresses:
-          found.id === 'user-1'
-            ? [
-                {
-                  id: 'addr-1',
-                  street: 'Rua Major Kanhangulo 142',
-                  city: 'Luanda',
-                  province: 'Luanda',
-                  isDefault: true,
-                },
-              ]
-            : [],
-        favorites: favoritesState,
-        favoriteAuctions: favoriteAuctionsState,
-      };
-
-      completeAuthentication(nextUser, `Sessão iniciada como ${found.name}`);
-      return { success: true, message: 'Sessão iniciada com sucesso!' };
+      const found = accounts.find((item) => item.email.toLowerCase() === cleanEmail);
+      if (!found) return { success: false, message: 'Email não encontrado. Cria uma conta nova.' };
+      const user: UserProfile = { id: found.id, name: found.name, email: found.email, phone: found.phone, role: found.role,
+        isAuthenticated: true, isSellerActive: found.isSellerActive, storeName: found.storeName, storeLocation: found.storeLocation,
+        avatar: '', themePreference, addresses: [], favorites: favoritesState, favoriteAuctions: favoriteAuctionsState };
+      completeAuthentication(user, `Sessão iniciada como ${found.name}`);
+      return { success: true, message: 'Sessão iniciada com sucesso.' };
     },
-    [accounts, completeAuthentication, favoriteAuctionsState, favoritesState, themePreference]
+    [accounts, completeAuthentication, favoritesState, favoriteAuctionsState, handleSupabaseSession, themePreference]
   );
 
   const loginAsDemoUser = useCallback(
     (name: string = 'Manuel Domingos', email: string = 'manuel.domingos@gmail.com') => {
+      if (isSupabaseConfigured) { showToast('A conta de demonstração local está desativada. Cria uma conta real para continuar.'); return; }
       const cleanEmail = email.trim().toLowerCase();
       const matched = accounts.find((acc) => acc.email.toLowerCase() === cleanEmail);
       const isDefaultDemo = cleanEmail === 'manuel.domingos@gmail.com';
@@ -1888,10 +1907,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       completeAuthentication(nextUser, `Sessão iniciada como ${nextUser.name}`);
     },
-    [accounts, completeAuthentication, favoriteAuctionsState, favoritesState, themePreference]
+    [accounts, completeAuthentication, favoriteAuctionsState, favoritesState, showToast, themePreference]
   );
 
   const logoutUser = useCallback(() => {
+    if (isSupabaseConfigured && supabase) void supabase.auth.signOut();
     demoReplyTimersRef.current.forEach((timerId) => clearTimeout(timerId));
     demoReplyTimersRef.current = [];
     setCurrentUser({ ...GUEST_PROFILE, themePreference });

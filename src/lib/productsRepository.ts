@@ -1,506 +1,151 @@
 import { supabase, isSupabaseConfigured } from './supabase';
-import {
-  PlaceOfMarketInfo,
-  Product,
-  ProductCondition,
-  ProductModerationStatus,
-} from '../types';
-import { INITIAL_PRODUCTS, PLACES_OF_MARKET } from '../data/seedData';
+import { PlaceOfMarketInfo, Product, ProductCondition, ProductModerationStatus } from '../types';
+import { PLACES_OF_MARKET } from '../data/seedData';
 
-export interface SyncResult<T = void> {
-  success: boolean;
-  data?: T;
-  error?: string;
-}
+export interface SyncResult<T = void> { success: boolean; data?: T; error?: string; }
 
 const VALID_CONDITIONS = new Set<ProductCondition>(['novo', 'como-novo', 'bom-estado']);
-const VALID_STATUSES = new Set<ProductModerationStatus>([
-  'published',
-  'pending',
-  'approved',
-  'rejected',
-  'archived',
-]);
-const OPTIONAL_PRODUCT_COLUMNS = new Set(['status', 'active', 'featured', 'updated_at', 'updatedAt']);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-// Detected at runtime if a pre-existing Supabase table uses camelCase columns
-let detectedCamelCaseSchema = false;
-
-export function isProductPubliclyVisible(product: Product): boolean {
-  if (product.active === false) return false;
-  if (
-    product.status === 'rejected' ||
-    product.status === 'archived' ||
-    product.status === 'pending'
-  ) {
-    return false;
-  }
-  return true;
+export function isProductPubliclyVisible(p: Product): boolean {
+  return p.active !== false && !['rejected', 'archived', 'pending'].includes(p.status || '');
 }
-
 export function sortProductsByNewest(items: Product[]): Product[] {
-  return [...items].sort((a, b) => {
-    const tA = new Date(a.createdAt).getTime();
-    const tB = new Date(b.createdAt).getTime();
-    if (Number.isNaN(tA) && Number.isNaN(tB)) return 0;
-    if (Number.isNaN(tA)) return 1;
-    if (Number.isNaN(tB)) return -1;
-    return tB - tA;
-  });
+  return [...items].sort((a,b) => new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime());
 }
-
 export function deduplicateProducts(items: Product[]): Product[] {
   const seen = new Set<string>();
-  const unique: Product[] = [];
-  for (const item of items) {
-    if (!item || !item.id || seen.has(item.id)) continue;
-    seen.add(item.id);
-    unique.push(item);
-  }
-  return unique;
+  return items.filter(p => Boolean(p?.id) && !seen.has(p.id) && Boolean(seen.add(p.id)));
 }
-
 export function upsertProductInList(list: Product[], product: Product): Product[] {
-  const exists = list.some((p) => p.id === product.id);
-  const updated = exists
-    ? list.map((p) => (p.id === product.id ? product : p))
-    : [product, ...list];
-  return deduplicateProducts(updated);
+  return deduplicateProducts([product, ...list.filter(p => p.id !== product.id)]);
 }
-
-function parseImagesField(raw: unknown): string[] {
-  if (Array.isArray(raw)) {
-    return raw.filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
-  }
-  if (typeof raw === 'string' && raw.trim()) {
-    try {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed.filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
-      }
-    } catch {
-      return [raw.trim()];
-    }
-  }
-  return [];
-}
-
-export function mapRowToProduct(row: Record<string, unknown> | null | undefined): Product | null {
-  if (!row || typeof row !== 'object') return null;
-
-  if ('placeSlug' in row && !('place_slug' in row)) {
-    detectedCamelCaseSchema = true;
-  }
-
-  const id = typeof row.id === 'string' ? row.id : row.id != null ? String(row.id) : '';
-  const title = typeof row.title === 'string' ? row.title : '';
-  const placeSlug =
-    (typeof row.place_slug === 'string' && row.place_slug) ||
-    (typeof row.placeSlug === 'string' && row.placeSlug) ||
-    '';
-
-  if (!id || !title || !placeSlug) return null;
-
-  const rawCondition = row.condition;
-  const condition: ProductCondition =
-    typeof rawCondition === 'string' && VALID_CONDITIONS.has(rawCondition as ProductCondition)
-      ? (rawCondition as ProductCondition)
-      : 'novo';
-
-  const rawDelivery = row.delivery_method ?? row.deliveryMethod;
-  const deliveryMethod: 'jamaicaplace' | 'seller-managed' =
-    rawDelivery === 'seller-managed' ? 'seller-managed' : 'jamaicaplace';
-
-  const rawStatus = row.status ?? row.moderation_status ?? row.moderationStatus;
-  const status: ProductModerationStatus | undefined =
-    typeof rawStatus === 'string' && VALID_STATUSES.has(rawStatus as ProductModerationStatus)
-      ? (rawStatus as ProductModerationStatus)
-      : undefined;
-
-  const originalPriceRaw = row.original_price ?? row.originalPrice;
-  const originalPrice =
-    originalPriceRaw != null && !Number.isNaN(Number(originalPriceRaw))
-      ? Number(originalPriceRaw)
-      : undefined;
-
-  const active = typeof row.active === 'boolean' ? row.active : undefined;
-
-  const createdAtRaw = row.created_at ?? row.createdAt;
-  const createdAt =
-    typeof createdAtRaw === 'string' && createdAtRaw.trim()
-      ? createdAtRaw
-      : new Date().toISOString();
-
+function rowToProduct(row: any, images: string[] = [], sellerName?: string): Product | null {
+  if (!row?.id || !row?.title || !row?.place_slug) return null;
+  const condition = VALID_CONDITIONS.has(row.condition) ? row.condition as ProductCondition : 'novo';
+  const status: ProductModerationStatus = row.status === 'draft' ? 'pending'
+    : row.status === 'paused' || row.status === 'sold' ? 'archived' : 'published';
   return {
-    id,
-    title,
-    description: typeof row.description === 'string' ? row.description : '',
-    price: Number(row.price) || 0,
-    originalPrice,
-    category: typeof row.category === 'string' && row.category ? row.category : 'Geral',
-    placeSlug,
-    condition,
-    images: parseImagesField(row.images),
-    stock: Math.max(0, Number(row.stock) || 0),
-    sellerId:
-      (typeof row.seller_id === 'string' && row.seller_id) ||
-      (typeof row.sellerId === 'string' && row.sellerId) ||
-      'seller-unknown',
-    sellerName:
-      (typeof row.seller_name === 'string' && row.seller_name) ||
-      (typeof row.sellerName === 'string' && row.sellerName) ||
-      'Vendedor Jamaicaplace',
-    isOfficial: Boolean(row.is_official ?? row.isOfficial ?? false),
-    location: typeof row.location === 'string' && row.location ? row.location : 'Luanda',
-    deliveryMethod,
-    createdAt,
-    featured: typeof row.featured === 'boolean' ? row.featured : undefined,
-    status: status ?? (active === false ? 'archived' : 'published'),
-    active: active ?? (status === 'rejected' || status === 'archived' || status === 'pending' ? false : true),
+    id: String(row.id), title: String(row.title), description: String(row.description || ''),
+    price: Number(row.price_aoa) || 0,
+    originalPrice: row.original_price_aoa == null ? undefined : Number(row.original_price_aoa),
+    category: String(row.category || 'Geral'), placeSlug: String(row.place_slug),
+    condition, images: images.length ? images : row.image_url ? [String(row.image_url)] : [],
+    stock: Math.max(0, Number(row.stock) || 0), sellerId: String(row.seller_id || ''),
+    sellerName: sellerName || 'Vendedor Jamaicaplace', isOfficial: false,
+    location: String(row.location || 'Luanda'),
+    deliveryMethod: row.delivery_method === 'seller-managed' ? 'seller-managed' : 'jamaicaplace',
+    createdAt: String(row.created_at || new Date().toISOString()), status,
+    active: row.status === 'active',
   };
 }
-
-function mapProductToRow(
-  product: Product,
-  camelCase: boolean = detectedCamelCaseSchema
-): Record<string, unknown> {
-  const status = product.status ?? 'published';
-  const active =
-    product.active ??
-    (status !== 'rejected' && status !== 'archived' && status !== 'pending');
-
-  if (camelCase) {
-    return {
-      id: product.id,
-      title: product.title,
-      description: product.description,
-      price: product.price,
-      originalPrice: product.originalPrice ?? null,
-      category: product.category,
-      placeSlug: product.placeSlug,
-      condition: product.condition,
-      images: product.images,
-      stock: product.stock,
-      sellerId: product.sellerId,
-      sellerName: product.sellerName,
-      isOfficial: product.isOfficial,
-      location: product.location,
-      deliveryMethod: product.deliveryMethod,
-      featured: Boolean(product.featured),
-      status,
-      active,
-      createdAt: product.createdAt,
-    };
-  }
-
-  return {
-    id: product.id,
-    title: product.title,
-    description: product.description,
-    price: product.price,
-    original_price: product.originalPrice ?? null,
-    category: product.category,
-    place_slug: product.placeSlug,
-    condition: product.condition,
-    images: product.images,
-    stock: product.stock,
-    seller_id: product.sellerId,
-    seller_name: product.sellerName,
-    is_official: product.isOfficial,
-    location: product.location,
-    delivery_method: product.deliveryMethod,
-    featured: Boolean(product.featured),
-    status,
-    active,
-    created_at: product.createdAt,
-    updated_at: new Date().toISOString(),
-  };
-}
-
-function extractMissingColumnName(errorMessage: string): string | null {
-  const match =
-    errorMessage.match(/Could not find the '([^']+)' column/i) ||
-    errorMessage.match(/column "([^"]+)" of relation/i);
-  return match ? match[1] : null;
-}
-
-export async function fetchProductsFromSupabase(options?: {
-  seedIfEmpty?: boolean;
-}): Promise<SyncResult<Product[]>> {
-  if (!isSupabaseConfigured || !supabase) {
-    return { success: false, error: 'Supabase não configurado.' };
-  }
-
+export async function fetchProductsFromSupabase(): Promise<SyncResult<Product[]>> {
+  if (!isSupabaseConfigured || !supabase) return {success:false,error:'Supabase não configurado.'};
   try {
-    const { data, error } = await supabase.from('products').select('*');
-    if (error) {
-      return { success: false, error: error.message };
+    const {data,error}=await supabase.from('products').select('*').eq('status','active').order('created_at',{ascending:false});
+    if(error) return {success:false,error:error.message};
+    const rows=(data||[]) as any[];
+    if(!rows.length) return {success:true,data:[]};
+    const ids=rows.map(r=>String(r.id));
+    const sellerIds=[...new Set(rows.map(r=>String(r.seller_id)).filter(Boolean))];
+    const [images,sellers]=await Promise.all([
+      supabase.from('product_images').select('product_id,storage_path,sort_order').in('product_id',ids).order('sort_order'),
+      sellerIds.length ? supabase.from('seller_profiles').select('user_id,store_name,is_active').in('user_id',sellerIds) : Promise.resolve({data:[],error:null})
+    ]);
+    const imageMap=new Map<string,string[]>();
+    for(const item of (images.data||[]) as any[]) {
+      const url=supabase.storage.from('product-images').getPublicUrl(item.storage_path).data.publicUrl;
+      imageMap.set(item.product_id,[...(imageMap.get(item.product_id)||[]),url]);
     }
-
-    const mapped = sortProductsByNewest(
-      deduplicateProducts(
-        (data || [])
-          .map((row) => mapRowToProduct(row as Record<string, unknown>))
-          .filter((item): item is Product => item !== null)
-      )
-    );
-
-    if (mapped.length === 0 && options?.seedIfEmpty) {
-      const seededRows = INITIAL_PRODUCTS.map((item) => mapProductToRow(item));
-      const { error: seedError } = await supabase
-        .from('products')
-        .upsert(seededRows, { onConflict: 'id', ignoreDuplicates: true });
-
-      if (!seedError) {
-        const { data: afterSeed, error: refetchError } = await supabase.from('products').select('*');
-        if (!refetchError && Array.isArray(afterSeed)) {
-          const seededMapped = sortProductsByNewest(
-            deduplicateProducts(
-              afterSeed
-                .map((row) => mapRowToProduct(row as Record<string, unknown>))
-                .filter((item): item is Product => item !== null)
-            )
-          );
-          return { success: true, data: seededMapped };
-        }
-      }
-    }
-
-    return { success: true, data: mapped };
-  } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Erro desconhecido ao carregar artigos.',
-    };
-  }
+    const sellerMap=new Map<string,string>();
+    for(const seller of (sellers.data||[]) as any[]) if(seller.is_active) sellerMap.set(seller.user_id,seller.store_name);
+    return {success:true,data:sortProductsByNewest(deduplicateProducts(rows.map(r=>rowToProduct(r,imageMap.get(String(r.id))||[],sellerMap.get(String(r.seller_id)))).filter((p):p is Product=>Boolean(p))))};
+  } catch(e) { return {success:false,error:e instanceof Error?e.message:'Erro ao carregar produtos.'}; }
 }
-
-export async function upsertProductInSupabase(product: Product): Promise<SyncResult<Product>> {
-  if (!isSupabaseConfigured || !supabase) {
-    return { success: false, error: 'Supabase não configurado.' };
-  }
-
-  let useCamelCase = detectedCamelCaseSchema;
-  let payload: Record<string, unknown> = mapProductToRow(product, useCamelCase);
-
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const { data, error } = await supabase
-      .from('products')
-      .upsert(payload, { onConflict: 'id' })
-      .select('*')
-      .single();
-
-    if (!error) {
-      const normalized = mapRowToProduct((data as Record<string, unknown>) || payload) || product;
-      return { success: true, data: normalized };
-    }
-
-    const missingCol = extractMissingColumnName(error.message || '');
-    if (missingCol) {
-      if ((missingCol === 'place_slug' || missingCol === 'seller_id') && !useCamelCase) {
-        useCamelCase = true;
-        detectedCamelCaseSchema = true;
-        payload = mapProductToRow(product, true);
-        continue;
-      }
-      if (OPTIONAL_PRODUCT_COLUMNS.has(missingCol) && missingCol in payload) {
-        const nextPayload = { ...payload };
-        delete nextPayload[missingCol];
-        payload = nextPayload;
-        continue;
-      }
-    }
-
-    return { success: false, error: error.message };
-  }
-
-  return { success: false, error: 'Não foi possível compatibilizar as colunas do produto no Supabase.' };
-}
-
-export async function deleteProductInSupabase(productId: string): Promise<SyncResult> {
-  if (!isSupabaseConfigured || !supabase) {
-    return { success: false, error: 'Supabase não configurado.' };
-  }
-
+async function uploadImage(source:string,userId:string,productId:string,index:number):Promise<{path:string,url:string}|null>{
+  if(!supabase) return null;
   try {
-    const { error } = await supabase.from('products').delete().eq('id', productId);
-    if (error) {
-      return { success: false, error: error.message };
-    }
-    return { success: true };
-  } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Erro ao remover artigo no Supabase.',
-    };
-  }
+    const response=await fetch(source); if(!response.ok) return null;
+    const blob=await response.blob();
+    if(!blob.type.startsWith('image/')||blob.size>3*1024*1024) return null;
+    const ext=blob.type==='image/png'?'png':blob.type==='image/webp'?'webp':'jpg';
+    const path=userId+'/'+productId+'/'+crypto.randomUUID()+'-'+index+'.'+ext;
+    const {error}=await supabase.storage.from('product-images').upload(path,blob,{contentType:blob.type,upsert:false,cacheControl:'31536000'});
+    if(error) throw error;
+    return {path,url:supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl};
+  } catch(e) { console.warn('[Jamaicaplace] Upload da fotografia falhou:',e); return null; }
 }
-
-export async function updateProductStockInSupabase(
-  productId: string,
-  nextStock: number
-): Promise<SyncResult> {
-  if (!isSupabaseConfigured || !supabase) {
-    return { success: false, error: 'Supabase não configurado.' };
-  }
-
+export async function upsertProductInSupabase(product:Product):Promise<SyncResult<Product>>{
+  if(!isSupabaseConfigured||!supabase) return {success:false,error:'Supabase não configurado.'};
   try {
-    const { error } = await supabase
-      .from('products')
-      .update({ stock: Math.max(0, nextStock) })
-      .eq('id', productId);
-    if (error) {
-      return { success: false, error: error.message };
-    }
-    return { success: true };
-  } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Erro ao atualizar stock no Supabase.',
+    const {data:auth,error:authError}=await supabase.auth.getUser();
+    if(authError||!auth.user) return {success:false,error:'Inicia sessão para publicar produtos.'};
+    const {data:seller,error:sellerError}=await supabase.from('seller_profiles').select('store_name,location,is_active').eq('user_id',auth.user.id).maybeSingle();
+    if(sellerError||!seller?.is_active) return {success:false,error:'Ativa primeiro a tua loja de vendedor.'};
+    const payload={
+      seller_id:auth.user.id,place_slug:product.placeSlug,title:product.title.trim(),description:product.description||'',
+      price_aoa:Number(product.price),original_price_aoa:product.originalPrice??null,category:product.category||'Geral',
+      condition:product.condition,stock:Math.max(0,Math.floor(product.stock)),location:product.location||'Luanda',
+      delivery_method:product.deliveryMethod,status:product.status==='pending'?'draft':product.status==='archived'?'paused':'active'
     };
-  }
+    const existing=UUID.test(product.id);
+    const write=existing
+      ? await supabase.from('products').update(payload).eq('id',product.id).eq('seller_id',auth.user.id).select('*').single()
+      : await supabase.from('products').insert(payload).select('*').single();
+    if(write.error||!write.data) return {success:false,error:write.error?.message||'Não foi possível guardar o produto.'};
+    const row=write.data as any, productId=String(row.id);
+    const sources=(product.images||[]).filter(src=>src&&(src.startsWith('data:')||src.startsWith('/')));
+    const uploads=[];
+    for(let i=0;i<sources.length;i++){const result=await uploadImage(sources[i],auth.user.id,productId,i);if(result)uploads.push(result);}
+    if(sources.length&&!uploads.length) return {success:false,error:'Não foi possível carregar a fotografia. Verifica o formato e o limite de 3 MB.'};
+    if(uploads.length){
+      const {data:old}=await supabase.from('product_images').select('storage_path').eq('product_id',productId);
+      const oldPaths=(old||[]).map(x=>String(x.storage_path));
+      if(oldPaths.length) await supabase.storage.from('product-images').remove(oldPaths);
+      await supabase.from('product_images').delete().eq('product_id',productId);
+      const {error:imageError}=await supabase.from('product_images').insert(uploads.map((x,i)=>({product_id:productId,seller_id:auth.user.id,storage_path:x.path,sort_order:i})));
+      if(imageError){await supabase.storage.from('product-images').remove(uploads.map(x=>x.path));return {success:false,error:'Falha ao associar fotografias: '+imageError.message};}
+      await supabase.from('products').update({image_url:uploads[0].url}).eq('id',productId);
+    } else if(product.images?.[0]?.startsWith('http')) await supabase.from('products').update({image_url:product.images[0]}).eq('id',productId);
+    const mapped=rowToProduct({...row,image_url:uploads[0]?.url||product.images?.[0]||row.image_url},uploads.map(x=>x.url),seller.store_name);
+    return mapped?{success:true,data:mapped}:{success:false,error:'Resposta inválida do servidor.'};
+  } catch(e){return {success:false,error:e instanceof Error?e.message:'Erro ao guardar produto.'};}
 }
-
-export function subscribeToProductsRealtime(callbacks: {
-  onUpsert: (product: Product) => void;
-  onDelete: (productId: string) => void;
-}): () => void {
-  if (!isSupabaseConfigured || !supabase) {
-    return () => undefined;
-  }
-
-  const channel = supabase
-    .channel('jamaicaplace-products-sync')
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'products' },
-      (payload) => {
-        if (payload.eventType === 'DELETE') {
-          const deletedId = (payload.old as Record<string, unknown> | null)?.id;
-          if (typeof deletedId === 'string' && deletedId) {
-            callbacks.onDelete(deletedId);
-          }
-          return;
-        }
-        const mapped = mapRowToProduct(payload.new as Record<string, unknown>);
-        if (mapped) {
-          callbacks.onUpsert(mapped);
-        }
-      }
-    )
-    .subscribe();
-
-  return () => {
-    supabase?.removeChannel(channel);
-  };
+export async function deleteProductInSupabase(id:string):Promise<SyncResult>{
+  if(!isSupabaseConfigured||!supabase) return {success:false,error:'Supabase não configurado.'};
+  const {data:images}=await supabase.from('product_images').select('storage_path').eq('product_id',id);
+  const paths=(images||[]).map(x=>String(x.storage_path));
+  if(paths.length) await supabase.storage.from('product-images').remove(paths);
+  const {error}=await supabase.from('products').delete().eq('id',id);
+  return error?{success:false,error:error.message}:{success:true};
 }
-
-function mapRowToPlace(row: Record<string, unknown> | null | undefined): PlaceOfMarketInfo | null {
-  if (!row || typeof row !== 'object') return null;
-  const slug = typeof row.slug === 'string' ? row.slug : '';
-  const name = typeof row.name === 'string' ? row.name : '';
-  if (!slug || !name) return null;
-
-  const rawCategories = row.category_list ?? row.categoryList;
-  const categoryList = Array.isArray(rawCategories)
-    ? rawCategories.filter((v): v is string => typeof v === 'string')
-    : ['Destaques', 'Outros'];
-
-  return {
-    slug,
-    name,
-    tagline: typeof row.tagline === 'string' ? row.tagline : '',
-    sellTagline:
-      (typeof row.sell_tagline === 'string' && row.sell_tagline) ||
-      (typeof row.sellTagline === 'string' && row.sellTagline) ||
-      `Vender em ${name}`,
-    description: typeof row.description === 'string' ? row.description : '',
-    bannerImage:
-      (typeof row.banner_image === 'string' && row.banner_image) ||
-      (typeof row.bannerImage === 'string' && row.bannerImage) ||
-      '/src/assets/images/jam_hero_market_1796720486008.jpg',
-    accentColor:
-      (typeof row.accent_color === 'string' && row.accent_color) ||
-      (typeof row.accentColor === 'string' && row.accentColor) ||
-      '#FF7900',
-    categoryList,
-    active: typeof row.active === 'boolean' ? row.active : true,
-    order: Number(row.order) || 1,
-  };
+export async function updateProductStockInSupabase(id:string,stock:number):Promise<SyncResult>{
+  if(!isSupabaseConfigured||!supabase) return {success:false,error:'Supabase não configurado.'};
+  const {error}=await supabase.from('products').update({stock:Math.max(0,stock)}).eq('id',id);
+  return error?{success:false,error:error.message}:{success:true};
 }
-
-export async function fetchPlacesFromSupabase(): Promise<SyncResult<PlaceOfMarketInfo[]>> {
-  if (!isSupabaseConfigured || !supabase) {
-    return { success: false, error: 'Supabase não configurado.' };
-  }
-
-  try {
-    const { data, error } = await supabase.from('places').select('*');
-    if (error) {
-      return { success: false, error: error.message };
-    }
-
-    const mapped = (data || [])
-      .map((row) => mapRowToPlace(row as Record<string, unknown>))
-      .filter((item): item is PlaceOfMarketInfo => item !== null)
-      .sort((a, b) => a.order - b.order);
-
-    if (mapped.length === 0) {
-      const seedRows = PLACES_OF_MARKET.map((pl) => ({
-        slug: pl.slug,
-        name: pl.name,
-        tagline: pl.tagline,
-        sell_tagline: pl.sellTagline,
-        description: pl.description,
-        banner_image: pl.bannerImage,
-        accent_color: pl.accentColor,
-        category_list: pl.categoryList,
-        active: pl.active,
-        order: pl.order,
-      }));
-      await supabase.from('places').upsert(seedRows, { onConflict: 'slug', ignoreDuplicates: true });
-      return { success: true, data: PLACES_OF_MARKET };
-    }
-
-    return { success: true, data: mapped };
-  } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Erro ao carregar Places.',
-    };
-  }
+export function subscribeToProductsRealtime(callbacks:{onUpsert:(p:Product)=>void;onDelete:(id:string)=>void}):()=>void{
+  const client=supabase;
+  if(!isSupabaseConfigured||!client) return ()=>undefined;
+  const channel=client.channel('jamaicaplace-products-sync').on('postgres_changes',{event:'*',schema:'public',table:'products'},payload=>{
+    if(payload.eventType==='DELETE'){const id=(payload.old as any)?.id;if(typeof id==='string')callbacks.onDelete(id);return;}
+    const product=rowToProduct(payload.new as any);if(product)callbacks.onUpsert(product);
+  }).subscribe();
+  return ()=>{void client.removeChannel(channel);};
 }
-
-export async function upsertPlaceInSupabase(place: PlaceOfMarketInfo): Promise<SyncResult> {
-  if (!isSupabaseConfigured || !supabase) {
-    return { success: false, error: 'Supabase não configurado.' };
-  }
-
-  try {
-    const { error } = await supabase.from('places').upsert(
-      {
-        slug: place.slug,
-        name: place.name,
-        tagline: place.tagline,
-        sell_tagline: place.sellTagline,
-        description: place.description,
-        banner_image: place.bannerImage,
-        accent_color: place.accentColor,
-        category_list: place.categoryList,
-        active: place.active,
-        order: place.order,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'slug' }
-    );
-    if (error) {
-      return { success: false, error: error.message };
-    }
-    return { success: true };
-  } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Erro ao guardar Place.',
-    };
-  }
+function mapPlace(row:any):PlaceOfMarketInfo|null{
+  const seed=PLACES_OF_MARKET.find(p=>p.slug===row.slug);
+  if(!row.slug||!row.name) return null;
+  return {...(seed||{slug:row.slug,tagline:'',sellTagline:'Vender em '+row.name,bannerImage:'/src/assets/images/jam_hero_market_1796720486008.jpg',accentColor:'#FF7900',categoryList:['Destaques','Outros']}),slug:row.slug,name:row.name,description:row.description||seed?.description||'',active:Boolean(row.active),order:Number(row.sort_order)||0} as PlaceOfMarketInfo;
+}
+export async function fetchPlacesFromSupabase():Promise<SyncResult<PlaceOfMarketInfo[]>>{
+  if(!isSupabaseConfigured||!supabase) return {success:false,error:'Supabase não configurado.'};
+  const {data,error}=await supabase.from('places').select('*').eq('active',true).order('sort_order');
+  if(error) return {success:false,error:error.message};
+  return {success:true,data:(data||[]).map(mapPlace).filter((p):p is PlaceOfMarketInfo=>Boolean(p))};
+}
+export async function upsertPlaceInSupabase(place:PlaceOfMarketInfo):Promise<SyncResult>{
+  if(!isSupabaseConfigured||!supabase) return {success:false,error:'Supabase não configurado.'};
+  const {error}=await supabase.from('places').upsert({slug:place.slug,name:place.name,description:place.description||'',active:place.active,sort_order:place.order},{onConflict:'slug'});
+  return error?{success:false,error:error.message}:{success:true};
 }

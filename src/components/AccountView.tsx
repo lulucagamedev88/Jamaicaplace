@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { Order, OrderStatus, ThemePreference } from '../types';
 import { OptimizedImage } from './OptimizedImage';
 import { isAndroidCapacitorApp } from '../utils/platform';
+import { isSupabaseConfigured } from '../lib/supabase';
 import {
   User,
   Package,
@@ -124,21 +125,21 @@ export const AccountView: React.FC = () => {
     });
   };
 
-  const handleAccountAuthSubmit = (e: React.FormEvent) => {
+  const handleAccountAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
 
-    if (regPassword.length < 6) {
+    if (regPassword.length < 8) {
       setAuthError('A palavra-passe deve ter pelo menos 6 caracteres.');
       return;
     }
 
     if (authTab === 'register') {
-      const res = registerAccount({
+      const res = await registerAccount({
         name: regName,
         email: regEmail,
         phone: regPhone,
-      });
+      }, regPassword);
       if (!res.success) {
         setAuthError(res.message);
         return;
@@ -148,7 +149,7 @@ export const AccountView: React.FC = () => {
       setRegEmail('');
       setRegPassword('');
     } else {
-      const res = loginWithEmail(regEmail);
+      const res = await loginWithEmail(regEmail, regPassword);
       if (!res.success) {
         setAuthError(res.message);
         return;
@@ -351,10 +352,10 @@ export const AccountView: React.FC = () => {
                 <input
                   type="password"
                   required
-                  minLength={6}
+                  minLength={8}
                   value={regPassword}
                   onChange={(e) => setRegPassword(e.target.value)}
-                  placeholder="Mínimo 6 caracteres"
+                  placeholder="Mínimo 8 caracteres"
                   className="w-full h-11 px-3.5 rounded-xl bg-surface-secondary border border-theme text-sm text-primary"
                 />
               </div>
@@ -375,7 +376,7 @@ export const AccountView: React.FC = () => {
               </button>
             </form>
 
-            <div className="pt-3 border-t border-theme space-y-2.5">
+            {!isSupabaseConfigured && <div className="pt-3 border-t border-theme space-y-2.5">
               <button
                 type="button"
                 onClick={() => loginAsDemoUser()}
@@ -384,7 +385,7 @@ export const AccountView: React.FC = () => {
                 <Sparkles className="w-4 h-4 text-[#FF7900]" />
                 Entrar com Conta Demo (Manuel Domingos)
               </button>
-            </div>
+            </div>}
 
             {isAndroidApp && renderAppearanceSettings()}
           </div>
