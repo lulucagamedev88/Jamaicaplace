@@ -125,12 +125,13 @@ export async function updateProductStockInSupabase(id:string,stock:number):Promi
   return error?{success:false,error:error.message}:{success:true};
 }
 export function subscribeToProductsRealtime(callbacks:{onUpsert:(p:Product)=>void;onDelete:(id:string)=>void}):()=>void{
-  if(!isSupabaseConfigured||!supabase) return ()=>undefined;
-  const channel=supabase.channel('jamaicaplace-products-sync').on('postgres_changes',{event:'*',schema:'public',table:'products'},payload=>{
+  const client=supabase;
+  if(!isSupabaseConfigured||!client) return ()=>undefined;
+  const channel=client.channel('jamaicaplace-products-sync').on('postgres_changes',{event:'*',schema:'public',table:'products'},payload=>{
     if(payload.eventType==='DELETE'){const id=(payload.old as any)?.id;if(typeof id==='string')callbacks.onDelete(id);return;}
     const product=rowToProduct(payload.new as any);if(product)callbacks.onUpsert(product);
   }).subscribe();
-  return ()=>{void supabase.removeChannel(channel);};
+  return ()=>{void client.removeChannel(channel);};
 }
 function mapPlace(row:any):PlaceOfMarketInfo|null{
   const seed=PLACES_OF_MARKET.find(p=>p.slug===row.slug);

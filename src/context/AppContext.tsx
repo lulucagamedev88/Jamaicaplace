@@ -582,22 +582,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const refreshProducts = useCallback(async () => {
     if (!isSupabaseConfigured) return;
 
-    let alreadySeeded = false;
-    try {
-      alreadySeeded = localStorage.getItem('jam_supabase_products_seeded_v1') === '1';
-    } catch {
-      alreadySeeded = false;
-    }
-
-    const res = await fetchProductsFromSupabase({ seedIfEmpty: !alreadySeeded });
+    const res = await fetchProductsFromSupabase();
     if (res.success && res.data) {
-      if (res.data.length > 0) {
-        try {
-          localStorage.setItem('jam_supabase_products_seeded_v1', '1');
-        } catch {
-          // Ignore storage access errors
-        }
-      }
       setProducts(res.data);
     } else if (res.error) {
       console.error('[Jamaicaplace] Falha ao sincronizar produtos com Supabase:', res.error);
@@ -1758,14 +1744,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [handleSupabaseSession, themePreference]);
 
   useEffect(() => {
-    if (!isSupabaseConfigured || !supabase) return;
+    const client = supabase;
+    if (!isSupabaseConfigured || !client) return;
     const refresh = () => { void fetchAuctionsFromSupabase().then((result) => { if (result.success && result.data) setAuctions(result.data); }); };
     refresh();
-    const channel = supabase.channel('jamaicaplace-auctions-live')
+    const channel = client.channel('jamaicaplace-auctions-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'auctions' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'bids' }, refresh)
       .subscribe();
-    return () => { void supabase.removeChannel(channel); };
+    return () => { void client.removeChannel(channel); };
   }, []);
 
   const registerAccount = useCallback(
