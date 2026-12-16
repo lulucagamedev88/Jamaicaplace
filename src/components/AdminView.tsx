@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { OrderStatus } from '../types';
+import { AdminTeamView } from './AdminTeamView';
 import { OptimizedImage } from './OptimizedImage';
 import {
   Shield,
@@ -17,7 +18,7 @@ import {
   LogOut,
 } from 'lucide-react';
 
-type AdminTab = 'overview' | 'places' | 'products' | 'auctions' | 'orders';
+type AdminTab = 'overview' | 'places' | 'products' | 'auctions' | 'orders' | 'team';
 
 export const AdminView: React.FC = () => {
   const {
@@ -76,6 +77,27 @@ export const AdminView: React.FC = () => {
   const [newPlaceName, setNewPlaceName] = useState('');
   const [newPlaceTagline, setNewPlaceTagline] = useState('');
   const [newPlaceSellTagline, setNewPlaceSellTagline] = useState('');
+
+  const isPlatformOwner = Boolean(currentUser.isPlatformOwner);
+  const hasPermission = (permission: string) =>
+    isPlatformOwner || Boolean(currentUser.adminPermissions?.includes(permission));
+  const canViewArea = (viewPermission: string, managePermission: string) =>
+    hasPermission(viewPermission) || hasPermission(managePermission);
+
+  const availableTabs: { id: AdminTab; label: string }[] = [
+    { id: 'overview', label: 'Resumo' },
+    ...(canViewArea('places.view', 'places.manage') ? [{ id: 'places' as const, label: 'Places (' + places.length + ')' }] : []),
+    ...(canViewArea('products.view', 'products.manage') ? [{ id: 'products' as const, label: 'Produtos (' + products.length + ')' }] : []),
+    ...(canViewArea('auctions.view', 'auctions.manage') ? [{ id: 'auctions' as const, label: 'Quem Dá Mais? (' + auctions.length + ')' }] : []),
+    ...(canViewArea('orders.view', 'orders.manage') ? [{ id: 'orders' as const, label: 'Pedidos (' + orders.length + ')' }] : []),
+    ...(isPlatformOwner ? [{ id: 'team' as const, label: 'Equipa ADM' }] : []),
+  ];
+
+  useEffect(() => {
+    if (!availableTabs.some((item) => item.id === tab)) {
+      setTab(availableTabs[0]?.id || 'overview');
+    }
+  }, [tab, currentUser.adminPermissions, currentUser.isPlatformOwner]);
 
   if (userRole !== 'admin') {
     const isAuthenticated = currentUser.isAuthenticated;
@@ -224,17 +246,10 @@ export const AdminView: React.FC = () => {
 
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-secondary mr-2">{currentUser.email}</span>
-            <a href="/" className="h-9 px-3 rounded-xl border border-theme bg-surface-secondary text-xs font-bold inline-flex items-center">Plataforma pública</a>
+            {currentUser.adminJobTitle && <span className="text-[11px] text-[#FF7900] font-semibold">{currentUser.adminJobTitle}</span>}
+            <a href="https://jamaicaplace.rg-vando.workers.dev/" className="h-9 px-3 rounded-xl border border-theme bg-surface-secondary text-xs font-bold inline-flex items-center">Plataforma pública</a>
             <button type="button" onClick={logoutUser} className="h-9 px-3 rounded-xl border border-theme bg-surface-secondary text-xs font-bold inline-flex items-center gap-1.5"><LogOut className="w-3.5 h-3.5" />Sair</button>
-            {(
-              [
-                { id: 'overview', label: 'Resumo' },
-                { id: 'places', label: `Places (${places.length})` },
-                { id: 'products', label: `Produtos (${products.length})` },
-                { id: 'auctions', label: `Quem Dá Mais? (${auctions.length})` },
-                { id: 'orders', label: `Pedidos (${orders.length})` },
-              ] as { id: AdminTab; label: string }[]
-            ).map((t) => (
+            {availableTabs.map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -666,6 +681,8 @@ export const AdminView: React.FC = () => {
             ))}
           </div>
         )}
+
+        {tab === 'team' && isPlatformOwner && <AdminTeamView />}
       </div>
     </div>
   );
