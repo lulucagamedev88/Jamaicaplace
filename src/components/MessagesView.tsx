@@ -38,7 +38,7 @@ function getConversationUnread(
   storeName?: string,
   role?: string
 ): number {
-  const mySellerId = role === 'admin' ? 'seller-official' : userId;
+  const mySellerId = userId;
   const isBuyer = conv.buyerId === userId;
   const isSeller =
     conv.sellerId === mySellerId || Boolean(storeName && conv.sellerName === storeName);
@@ -75,7 +75,7 @@ export const MessagesView: React.FC = () => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const isSellerInConv = (conv: ChatConversation) => {
-    const mySellerId = currentUser.role === 'admin' ? 'seller-official' : currentUser.id;
+    const mySellerId = currentUser.id;
     return (
       conv.sellerId === mySellerId ||
       Boolean(currentUser.storeName && conv.sellerName === currentUser.storeName)
@@ -171,13 +171,11 @@ export const MessagesView: React.FC = () => {
     }
   };
 
-  const handleSendMessage = (e: React.FormEvent) => {
+  const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedConversation || !draft.trim()) return;
-    const res = sendChatMessage(selectedConversation.id, draft);
-    if (res.success) {
-      setDraft('');
-    }
+    const res = await sendChatMessage(selectedConversation.id, draft);
+    if (res.success) setDraft('');
   };
 
   const buyingCount = conversations.filter((c) => c.buyerId === currentUser.id).length;
