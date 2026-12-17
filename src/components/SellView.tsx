@@ -230,6 +230,18 @@ export const SellView: React.FC = () => {
     );
   }
 
+  if (currentUser.role === 'admin') {
+    return (
+      <div className="bg-app text-primary min-h-[55vh] flex items-center justify-center px-4 py-12">
+        <div className="max-w-md text-center space-y-3">
+          <Store className="w-10 h-10 text-[#FF7900] mx-auto" />
+          <h1 className="text-xl font-extrabold text-primary">Área reservada a vendedores</h1>
+          <p className="text-sm text-secondary">Esta área destina-se apenas à publicação e gestão dos anúncios da própria loja.</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-app text-primary py-8 sm:py-12 px-4 sm:px-6">
       <div className="max-w-7xl mx-auto space-y-8">
