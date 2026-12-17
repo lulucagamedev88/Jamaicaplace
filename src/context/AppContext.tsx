@@ -34,6 +34,7 @@ import {
   unlockChatAudio,
 } from '../utils/chatSound';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { createMarketplaceConversation, fetchMarketplaceConversations, markMarketplaceConversationRead, sendMarketplaceMessage, subscribeToMarketplaceChat } from '../lib/marketplaceChatRepository';
 import { createAuctionInSupabase, fetchAuctionsFromSupabase, placeBidInSupabase, updateAuctionStatusInSupabase, confirmAuctionDemoPaymentInSupabase } from '../lib/auctionRepository';
 import { createDemoOrderInSupabase, fetchOrdersFromSupabase } from '../lib/ordersRepository';
 import {
@@ -157,7 +158,7 @@ interface AppContextType {
   closeChatPopup: () => void;
   toggleMinimizeChatPopup: () => void;
   markConversationAsRead: (conversationId: string) => void;
-  sendChatMessage: (conversationId: string, text: string) => { success: boolean; message?: string };
+  sendChatMessage: (conversationId: string, text: string) => Promise<{ success: boolean; message?: string }>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -275,9 +276,8 @@ const SEED_CONVERSATIONS: ChatConversation[] = [
 ];
 
 function isUserSellerOf(sellerId: string, sellerName: string, user: UserProfile): boolean {
-  if (!user.isAuthenticated) return false;
-  const mySellerId = user.role === 'admin' ? 'seller-official' : user.id;
-  return sellerId === mySellerId || Boolean(user.storeName && sellerName === user.storeName);
+  if (!user.isAuthenticated || user.role === 'admin') return false;
+  return sellerId === user.id || Boolean(user.storeName && sellerName === user.storeName);
 }
 
 const DEMO_AUTO_REPLIES = [
@@ -468,7 +468,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const [conversationsState, setConversationsState] = useState<ChatConversation[]>(() =>
-    safeReadStorage<ChatConversation[]>('jam_chat_conversations_v1', SEED_CONVERSATIONS)
+    isSupabaseConfigured ? [] : safeReadStorage<ChatConversation[]>('jam_chat_conversations_v1', SEED_CONVERSATIONS)
   );
   const [chatSoundEnabled, setChatSoundEnabled] = useState<boolean>(() =>
     safeReadStorage<boolean>('jam_chat_sound_v1', true)
@@ -484,6 +484,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const chatPopupMinimizedRef = useRef(chatPopupMinimized);
   const chatSoundEnabledRef = useRef(chatSoundEnabled);
   const currentUserRef = useRef(currentUser);
+  const conversationsStateRef = useRef(conversationsState);
 
   currentViewRef.current = currentView;
   activeChatIdRef.current = activeChatId;
@@ -491,6 +492,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   chatPopupMinimizedRef.current = chatPopupMinimized;
   chatSoundEnabledRef.current = chatSoundEnabled;
   currentUserRef.current = currentUser;
+  conversationsStateRef.current = conversationsState;
 
   const favorites = currentUser.isAuthenticated ? favoritesState : [];
   const favoriteAuctions = currentUser.isAuthenticated ? favoriteAuctionsState : [];
@@ -577,7 +579,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => { safeWriteStorage('jam_notifications_v2', notifications); }, [notifications]);
   useEffect(() => { safeWriteStorage('jam_accounts_v1', accounts); }, [accounts]);
   useEffect(() => { safeWriteStorage('jam_auth_session_v3', currentUser); }, [currentUser]);
-  useEffect(() => { safeWriteStorage('jam_chat_conversations_v1', conversationsState); }, [conversationsState]);
+  useEffect(() => { if (!isSupabaseConfigured) safeWriteStorage('jam_chat_conversations_v1', conversationsState); }, [conversationsState]);
   useEffect(() => { safeWriteStorage('jam_chat_sound_v1', chatSoundEnabled); }, [chatSoundEnabled]);
 
   const refreshProducts = useCallback(async () => {
@@ -1221,7 +1223,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const markConversationAsRead = useCallback((conversationId: string) => {
     const actor = currentUserRef.current;
-    if (!actor.isAuthenticated) return;
+    if (!actor.isAuthenticated || actor.role === 'admin') return;
+    const conversation = conversationsStateRef.current.find((item) => item.id === conversationId);
+    if (!conversation) return;
+
+    if (isSupabaseConfigured) {
+      void markMarketplaceConversationRead(conversationId, actor, conversation);
+    }
+
     setConversationsState((prev) =>
       prev.map((conv) => {
         if (conv.id !== conversationId) return conv;
@@ -1232,11 +1241,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (nextBuyerUnread === conv.unreadForBuyer && nextSellerUnread === conv.unreadForSeller) {
           return conv;
         }
-        return {
-          ...conv,
-          unreadForBuyer: nextBuyerUnread,
-          unreadForSeller: nextSellerUnread,
-        };
+        return { ...conv, unreadForBuyer: nextBuyerUnread, unreadForSeller: nextSellerUnread };
       })
     );
   }, []);
@@ -1303,7 +1308,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // Ignore malformed value
         }
       }
-      if (event.key === 'jam_chat_conversations_v1' && event.newValue) {
+      if (!isSupabaseConfigured && event.key === 'jam_chat_conversations_v1' && event.newValue) {
         try {
           const parsed = JSON.parse(event.newValue) as ChatConversation[];
           if (!Array.isArray(parsed)) return;
@@ -1341,6 +1346,57 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => window.removeEventListener('storage', handleStorage);
   }, [notifyIncomingChatMessage]);
 
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    if (!currentUser.isAuthenticated || currentUser.role === 'admin') {
+      setConversationsState([]);
+      return;
+    }
+
+    let disposed = false;
+    const refreshChats = async () => {
+      const result = await fetchMarketplaceConversations();
+      if (disposed || !result.success || !result.data) {
+        if (!disposed && result.error) console.error('[Jamaicaplace] Falha ao carregar conversas:', result.error);
+        return;
+      }
+
+      const previous = conversationsStateRef.current;
+      const incoming = result.data.find((next) => {
+        const old = previous.find((item) => item.id === next.id);
+        const unread = next.buyerId === currentUser.id
+          ? next.unreadForBuyer
+          : next.sellerId === currentUser.id ? next.unreadForSeller : 0;
+        const wasUnread = old
+          ? (old.buyerId === currentUser.id ? old.unreadForBuyer : old.sellerId === currentUser.id ? old.unreadForSeller : 0)
+          : 0;
+        return unread > wasUnread;
+      });
+
+      setConversationsState(result.data);
+      if (incoming) {
+        setTimeout(() => {
+          if (!disposed) notifyIncomingChatMessage(incoming.id);
+        }, 0);
+      }
+    };
+
+    void refreshChats();
+    const unsubscribe = subscribeToMarketplaceChat(() => { void refreshChats(); });
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') void refreshChats();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+
+    return () => {
+      disposed = true;
+      unsubscribe();
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [currentUser.id, currentUser.isAuthenticated, currentUser.role, notifyIncomingChatMessage]);
+
   const toggleChatSound = useCallback(() => {
     unlockChatAudio();
     setChatSoundEnabled((prev) => {
@@ -1351,8 +1407,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [showToast]);
 
   const openProductChatForUser = useCallback(
-    (product: Product, actor: UserProfile) => {
+    async (product: Product, actor: UserProfile) => {
       unlockChatAudio();
+
+      if (actor.role === 'admin') {
+        showToast('As conversas do mercado são utilizadas apenas por compradores e vendedores.');
+        return;
+      }
 
       if (isUserSellerOf(product.sellerId, product.sellerName, actor)) {
         const ownConv = conversationsState.find((c) => c.productId === product.id);
@@ -1368,10 +1429,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
 
+      if (isSupabaseConfigured) {
+        const result = await createMarketplaceConversation(product, actor);
+        if (!result.success || !result.data) {
+          showToast(result.error || 'Não foi possível iniciar a conversa.');
+          return;
+        }
+        setConversationsState((prev) => [
+          result.data!,
+          ...prev.filter((item) => item.id !== result.data!.id),
+        ]);
+        setActiveChatId(result.data.id);
+        setChatPopupOpen(true);
+        setChatPopupMinimized(false);
+        return;
+      }
+
       const existing = conversationsState.find(
         (c) => c.productId === product.id && c.buyerId === actor.id
       );
-
       if (existing) {
         setActiveChatId(existing.id);
         setChatPopupOpen(true);
@@ -1380,7 +1456,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
 
-      const newConvId = `conv-${Date.now()}`;
+      const newConvId = 'conv-' + Date.now();
       const newConversation: ChatConversation = {
         id: newConvId,
         productId: product.id,
@@ -1391,7 +1467,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         buyerName: actor.name,
         sellerId: product.sellerId,
         sellerName: product.sellerName,
-        lastMessageText: `Conversa iniciada sobre ${product.title}`,
+        lastMessageText: 'Conversa iniciada sobre ' + product.title,
         lastMessageAt: new Date().toISOString(),
         unreadForBuyer: 0,
         unreadForSeller: 0,
@@ -1481,26 +1557,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [markConversationAsRead]);
 
   const sendChatMessage = useCallback(
-    (conversationId: string, rawText: string) => {
+    async (conversationId: string, rawText: string) => {
       const actor = currentUserRef.current;
       if (!actor.isAuthenticated) {
         return { success: false, message: 'Inicie sessão para enviar mensagens.' };
       }
+      if (actor.role === 'admin') {
+        return { success: false, message: 'A administração acompanha conversas no painel ADM; não participa no chat de comprador e vendedor.' };
+      }
       const cleanText = rawText.trim();
-      if (!cleanText) {
-        return { success: false, message: 'Escreva uma mensagem de texto.' };
+      if (!cleanText || cleanText.length > 600) {
+        return { success: false, message: 'Escreva uma mensagem com até 600 caracteres.' };
       }
 
       unlockChatAudio();
-      const targetConv = conversationsState.find((c) => c.id === conversationId);
-      if (!targetConv) {
-        return { success: false, message: 'Conversa não encontrada.' };
-      }
+      const targetConv = conversationsStateRef.current.find((item) => item.id === conversationId);
+      if (!targetConv) return { success: false, message: 'Conversa não encontrada.' };
 
       const senderIsBuyer = targetConv.buyerId === actor.id;
+      const senderIsSeller = targetConv.sellerId === actor.id;
+      if (!senderIsBuyer && !senderIsSeller) {
+        return { success: false, message: 'Só o comprador e o vendedor envolvidos podem enviar mensagens nesta conversa.' };
+      }
+
+      if (isSupabaseConfigured) {
+        const result = await sendMarketplaceMessage(conversationId, actor, cleanText);
+        if (!result.success || !result.data) {
+          return { success: false, message: result.error || 'Não foi possível enviar a mensagem.' };
+        }
+        const sentMessage = result.data;
+        setConversationsState((prev) => prev.map((conv) =>
+          conv.id === conversationId
+            ? {
+                ...conv,
+                lastMessageText: sentMessage.text,
+                lastMessageAt: sentMessage.createdAt,
+                unreadForBuyer: senderIsBuyer ? 0 : conv.unreadForBuyer + 1,
+                unreadForSeller: senderIsSeller ? 0 : conv.unreadForSeller + 1,
+                messages: [...conv.messages.filter((item) => item.id !== sentMessage.id), sentMessage],
+              }
+            : conv
+        ));
+        return { success: true };
+      }
+
       const nowIso = new Date().toISOString();
       const newMsg: ChatMessage = {
-        id: `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        id: 'msg-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
         conversationId,
         senderId: actor.id,
         senderName: senderIsBuyer ? actor.name : actor.storeName || actor.name,
@@ -1516,71 +1619,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             lastMessageText: cleanText,
             lastMessageAt: nowIso,
             unreadForBuyer: senderIsBuyer ? 0 : conv.unreadForBuyer + 1,
-            unreadForSeller: senderIsBuyer ? conv.unreadForSeller + 1 : 0,
+            unreadForSeller: senderIsSeller ? 0 : conv.unreadForSeller + 1,
             messages: [...conv.messages, newMsg],
           };
         })
       );
 
-      // Simulate realistic counterparty reply in DEMO MODE when messaging another user
-      const counterpartyId = senderIsBuyer ? targetConv.sellerId : targetConv.buyerId;
-      const counterpartyName = senderIsBuyer ? targetConv.sellerName : targetConv.buyerName;
-      if (counterpartyId !== actor.id) {
-        const replyIndex = targetConv.messages.length % DEMO_AUTO_REPLIES.length;
-        const replyTimer = setTimeout(() => {
-          const latestActor = currentUserRef.current;
-          if (!latestActor.isAuthenticated || latestActor.id !== actor.id) return;
-
-          const replyIso = new Date().toISOString();
-          const replyText = DEMO_AUTO_REPLIES[replyIndex];
-          const replyMsg: ChatMessage = {
-            id: `msg-${Date.now()}-reply`,
-            conversationId,
-            senderId: counterpartyId,
-            senderName: counterpartyName,
-            text: replyText,
-            createdAt: replyIso,
-          };
-
-          const isViewingExpandedPopup =
-            chatPopupOpenRef.current &&
-            !chatPopupMinimizedRef.current &&
-            activeChatIdRef.current === conversationId &&
-            currentViewRef.current !== 'messages';
-
-          const isFocusedInMessages =
-            typeof document !== 'undefined' &&
-            !document.hidden &&
-            currentViewRef.current === 'messages' &&
-            activeChatIdRef.current === conversationId;
-
-          const shouldMarkUnread = !isViewingExpandedPopup && !isFocusedInMessages;
-
-          setConversationsState((prev) =>
-            prev.map((conv) => {
-              if (conv.id !== conversationId) return conv;
-              return {
-                ...conv,
-                lastMessageText: replyText,
-                lastMessageAt: replyIso,
-                unreadForBuyer:
-                  senderIsBuyer && shouldMarkUnread ? conv.unreadForBuyer + 1 : conv.unreadForBuyer,
-                unreadForSeller:
-                  !senderIsBuyer && shouldMarkUnread ? conv.unreadForSeller + 1 : conv.unreadForSeller,
-                messages: [...conv.messages, replyMsg],
-              };
-            })
-          );
-
-          notifyIncomingChatMessage(conversationId);
-        }, 2200);
-
-        demoReplyTimersRef.current.push(replyTimer);
-      }
-
       return { success: true };
     },
-    [conversationsState, notifyIncomingChatMessage]
+    []
   );
 
   const conversations = React.useMemo(() => {
@@ -1749,6 +1796,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       email: authUser.email || '', phone: profile?.phone || '',
       role, isAuthenticated: true, isSellerActive: Boolean(seller?.is_active),
       isPlatformOwner: Boolean(activeAdmin && teamMember?.is_owner),
+      mustSetAdminPassword: Boolean(activeAdmin && authUser.user_metadata?.admin_invite_setup),
       adminJobTitle: activeAdmin ? String(teamMember?.job_title || '') : undefined,
       adminPermissions: activeAdmin && Array.isArray(teamMember?.permissions) ? teamMember.permissions : [],
       storeName: seller?.store_name || undefined, storeLocation: seller?.location || undefined,
