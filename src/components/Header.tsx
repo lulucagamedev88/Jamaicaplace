@@ -12,7 +12,6 @@ import {
   Moon,
   Menu,
   X,
-  Shield,
   CheckCheck,
   MessageSquare,
 } from 'lucide-react';
@@ -32,7 +31,6 @@ export const Header: React.FC = () => {
     markNotificationAsRead,
     markAllNotificationsAsRead,
     currentUser,
-    userRole,
     searchQuery,
     setSearchQuery,
     themePreference,
@@ -196,20 +194,7 @@ export const Header: React.FC = () => {
                 </button>
               );
             })}
-            {userRole === 'admin' && (
-              <button
-                type="button"
-                onClick={() => navigateTo('admin')}
-                className={`px-3 py-2 rounded-xl text-xs transition-colors whitespace-nowrap flex items-center gap-1.5 ${
-                  currentView === 'admin'
-                    ? 'bg-[#FF7900] text-[#111111] font-bold'
-                    : 'text-[#FF7900] hover:bg-surface-secondary'
-                }`}
-              >
-                <Shield className="w-3.5 h-3.5" />
-                Admin
-              </button>
-            )}
+
           </nav>
 
           {/* Desktop Search Bar */}
@@ -572,20 +557,7 @@ export const Header: React.FC = () => {
                       </button>
                     );
                   })}
-                  {userRole === 'admin' && (
-                    <button
-                      type="button"
-                      onClick={() => navigateTo('admin')}
-                      className={`w-full text-left px-4 py-3 rounded-xl text-xs flex items-center gap-2 ${
-                        currentView === 'admin'
-                          ? 'bg-[#FF7900] text-[#111111] font-bold'
-                          : 'bg-surface-secondary text-[#FF7900]'
-                      }`}
-                    >
-                      <Shield className="w-4 h-4 shrink-0" />
-                      <span className="truncate">Painel Administrativo</span>
-                    </button>
-                  )}
+
                 </nav>
 
                 <div className="pt-2 border-t border-theme grid grid-cols-1 min-[340px]:grid-cols-2 gap-2">
