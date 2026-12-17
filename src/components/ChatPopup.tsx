@@ -18,7 +18,7 @@ export const ChatPopup: React.FC = () => {
     openChatWidget,
   } = useApp();
 
-  if (currentView === 'messages') {
+  if (currentUser.role === 'admin' || currentView === 'messages') {
     return null;
   }
 
