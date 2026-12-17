@@ -121,10 +121,10 @@ export const ChatPopupPanel: React.FC<{ bottomOffsetClass: string }> = ({
     setMobilePanelTab('thread');
   };
 
-  const handleSend = (e: React.FormEvent) => {
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeConversation || !draft.trim()) return;
-    const res = sendChatMessage(activeConversation.id, draft);
+    const res = await sendChatMessage(activeConversation.id, draft);
     if (res.success) {
       setDraft('');
       markConversationAsRead(activeConversation.id);
