@@ -171,6 +171,7 @@ export interface UserProfile {
   isPlatformOwner?: boolean;
   adminJobTitle?: string;
   adminPermissions?: string[];
+  mustSetAdminPassword?: boolean;
   isSellerActive: boolean;
   storeName?: string;
   storeLocation?: string;
